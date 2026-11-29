@@ -147,7 +147,7 @@ llvm::pruneCache(StringRef Path, CachePruningPolicy Policy,
                  const std::vector<std::unique_ptr<MemoryBuffer>> &Files) {
   using namespace std::chrono;
 
-  if (Path.empty())
+  if (Path.empty() || !Policy.Interval)
     return false;
 
   bool isPathDir;
@@ -182,14 +182,15 @@ llvm::pruneCache(StringRef Path, CachePruningPolicy Policy,
       return false;
     }
   } else {
-    if (!Policy.Interval)
-      return false;
-    if (Policy.Interval != seconds(0)) {
+    if (*Policy.Interval != seconds(0)) {
       // Check whether the time stamp is older than our pruning interval.
       // If not, do nothing.
       const auto TimeStampModTime = FileStatus.getLastModificationTime();
-      auto TimeStampAge = CurrentTime - TimeStampModTime;
-      if (TimeStampAge <= *Policy.Interval) {
+      // Recover from future pruning timestamps after a wall-clock rollback.
+      // Do not let an old marker suppress cache maintenance indefinitely.
+      if (TimeStampModTime <= CurrentTime &&
+          CurrentTime - TimeStampModTime <= *Policy.Interval) {
+        auto TimeStampAge = CurrentTime - TimeStampModTime;
         LLVM_DEBUG(dbgs() << "Timestamp file too recent ("
                           << duration_cast<seconds>(TimeStampAge).count()
                           << "s old), do not prune.\n");
@@ -232,8 +233,9 @@ llvm::pruneCache(StringRef Path, CachePruningPolicy Policy,
 
     // If the file hasn't been used recently enough, delete it
     const auto FileAccessTime = StatusOrErr->getLastAccessedTime();
-    auto FileAge = CurrentTime - FileAccessTime;
-    if (Policy.Expiration != seconds(0) && FileAge > Policy.Expiration) {
+    if (Policy.Expiration != seconds(0) && FileAccessTime < CurrentTime &&
+        CurrentTime - FileAccessTime > Policy.Expiration) {
+      auto FileAge = CurrentTime - FileAccessTime;
       LLVM_DEBUG(dbgs() << "Remove " << File->path() << " ("
                         << duration_cast<seconds>(FileAge).count()
                         << "s old)\n");

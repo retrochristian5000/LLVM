@@ -7,7 +7,11 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Support/CachePruning.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/Support/Error.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
+#include "llvm/Support/raw_ostream.h"
 #include "gtest/gtest.h"
 
 using namespace llvm;
@@ -93,4 +97,79 @@ TEST(CachePruningPolicyParser, Errors) {
       toString(parseCachePruningPolicy("cache_size_bytes=foom").takeError()));
   EXPECT_EQ("Unknown key: 'foo'",
             toString(parseCachePruningPolicy("foo=bar").takeError()));
+}
+
+namespace {
+class CachePruningTest : public testing::Test {
+protected:
+  SmallString<128> CacheDir;
+
+  void SetUp() override {
+    ASSERT_FALSE(sys::fs::createUniqueDirectory("cache-pruning", CacheDir));
+  }
+
+  void TearDown() override {
+    if (!CacheDir.empty())
+      sys::fs::remove_directories(CacheDir);
+  }
+
+  SmallString<128> path(StringRef Name) {
+    SmallString<128> Path(CacheDir);
+    sys::path::append(Path, Name);
+    return Path;
+  }
+
+  void createFile(StringRef Path) {
+    std::error_code EC;
+    raw_fd_ostream OS(Path, EC);
+    ASSERT_FALSE(EC);
+    OS << "cache entry";
+  }
+};
+} // namespace
+
+TEST_F(CachePruningTest, DisabledWithoutTimestamp) {
+  auto Entry = path("llvmcache-old");
+  createFile(Entry);
+  ASSERT_FALSE(sys::fs::setLastAccessAndModificationTime(
+      Entry, std::chrono::system_clock::now() - std::chrono::hours(48)));
+
+  CachePruningPolicy Policy;
+  Policy.Interval = std::nullopt;
+  Policy.Expiration = std::chrono::hours(24);
+  auto Pruned = pruneCache(CacheDir, Policy);
+  ASSERT_TRUE(bool(Pruned));
+  EXPECT_FALSE(*Pruned);
+  EXPECT_TRUE(sys::fs::exists(Entry));
+  EXPECT_FALSE(sys::fs::exists(path("llvmcache.timestamp")));
+}
+
+TEST_F(CachePruningTest, FutureTimestampDoesNotSuppressPruning) {
+  using namespace std::chrono;
+  auto Old = path("llvmcache-old");
+  auto Future = path("llvmcache-future");
+  auto Marker = path("llvmcache.timestamp");
+  createFile(Old);
+  createFile(Future);
+  createFile(Marker);
+  const auto Now = system_clock::now();
+  ASSERT_FALSE(sys::fs::setLastAccessAndModificationTime(Old, Now - hours(48)));
+  ASSERT_FALSE(sys::fs::setLastAccessAndModificationTime(Future, Now + hours(24)));
+  ASSERT_FALSE(sys::fs::setLastAccessAndModificationTime(Marker, Now + hours(24)));
+
+  CachePruningPolicy Policy;
+  Policy.Interval = hours(1);
+  Policy.Expiration = hours(24);
+  Policy.MaxSizePercentageOfAvailableSpace = 0;
+  Policy.MaxSizeFiles = 0;
+  auto Pruned = pruneCache(CacheDir, Policy);
+  ASSERT_TRUE(bool(Pruned));
+  EXPECT_TRUE(*Pruned);
+  EXPECT_FALSE(sys::fs::exists(Old));
+  EXPECT_TRUE(sys::fs::exists(Future));
+
+  // The repaired marker should throttle the very next scan.
+  Pruned = pruneCache(CacheDir, Policy);
+  ASSERT_TRUE(bool(Pruned));
+  EXPECT_FALSE(*Pruned);
 }

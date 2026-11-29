@@ -85,7 +85,10 @@ void clang::maybePruneImpl(StringRef Path, time_t PruneInterval,
   time_t TimestampModTime =
       llvm::sys::toTimeT(StatBuf.getLastModificationTime());
   time_t CurrentTime = time(nullptr);
-  if (CurrentTime - TimestampModTime <= PruneInterval)
+  // A restored cache or a backward wall-clock adjustment can leave the
+  // timestamp in the future. Resume pruning rather than waiting for it.
+  if (TimestampModTime <= CurrentTime &&
+      CurrentTime - TimestampModTime <= PruneInterval)
     return;
 
   // Write a new timestamp file so that nobody else attempts to prune.
@@ -120,7 +123,8 @@ void clang::maybePruneImpl(StringRef Path, time_t PruneInterval,
 
     // If the file has been used recently enough, leave it there.
     time_t FileAccessTime = llvm::sys::toTimeT(StatBuf.getLastAccessedTime());
-    if (CurrentTime - FileAccessTime <= PruneAfter)
+    if (FileAccessTime >= CurrentTime ||
+        CurrentTime - FileAccessTime <= PruneAfter)
       return;
 
     // Remove the file.

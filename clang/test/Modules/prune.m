@@ -34,6 +34,16 @@
 // RUN: ls -R %t | grep ^Module.*pcm
 // RUN: ls -R %t | grep DependsOnModule.*pcm
 
+// Set the pruning timestamp into the future, as after a clock rollback.
+// The old unused module must still be pruned; the imported module survives.
+// RUN: %python -c "import os, sys, time; t = time.time() + 86400; os.utime(sys.argv[1], (t, t))" %t/modules.timestamp
+// RUN: %clang_cc1 -fmodules -fimplicit-module-maps -F %S/Inputs -Wno-private-module -fmodules-cache-path=%t -fmodules-prune-interval=172800 -fmodules-prune-after=345600 %s -verify
+// RUN: ls -R %t | grep ^Module.*pcm
+// RUN: ls -R %t | not grep DependsOnModule.*pcm
+// Recreate the dependent module for the ordinary expired-marker test below.
+// RUN: %clang_cc1 -DIMPORT_DEPENDS_ON_MODULE -Wno-private-module -fmodules-ignore-macro=DIMPORT_DEPENDS_ON_MODULE -fmodules -fimplicit-module-maps -F %S/Inputs -fmodules-cache-path=%t %s -verify
+// RUN: ls -R %t | grep DependsOnModule.*pcm
+
 // Set both timestamp and DependsOnModule.pcm back beyond the cutoff.
 // This should trigger pruning, which will remove DependsOnModule but not Module.
 // RUN: touch -m -a -t 201101010000 %t/modules.timestamp 
