@@ -119,7 +119,8 @@ aarch64::getAArch64TargetTuneCPU(const llvm::opt::ArgList &Args,
   // -mtune has highest priority, then -mcpu
   if (Arg *A = Args.getLastArg(options::OPT_mtune_EQ)) {
     StringRef Mtune = A->getValue();
-    std::string TuneCPU = Mtune.lower();
+    // Feature modifiers are validated separately; tuning takes a CPU name.
+    std::string TuneCPU = Mtune.split('+').first.lower();
 
     if (TuneCPU == "native")
       return std::string(llvm::sys::getHostCPUName());
@@ -131,8 +132,14 @@ aarch64::getAArch64TargetTuneCPU(const llvm::opt::ArgList &Args,
   if (Args.getLastArg(options::OPT_mcpu_EQ))
     return std::nullopt;
 
-  // If both -mtune and -mcpu are not present, try infer tune CPU from the
-  // target triple, or let the backend mirror the inferred target CPU for tuning
+  // -march=native selects the host CPU as the target CPU. Let the backend
+  // mirror that CPU for tuning rather than overriding it with the Darwin
+  // default (which may be a different Apple microarchitecture).
+  if (const Arg *A = Args.getLastArg(options::OPT_march_EQ))
+    if (StringRef(A->getValue()).split('+').first.equals_insensitive("native"))
+      return std::nullopt;
+
+  // Otherwise infer tuning from the target triple.
   return getAArch64TargetTuneCPUByTriple(Triple);
 }
 

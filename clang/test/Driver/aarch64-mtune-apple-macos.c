@@ -19,10 +19,18 @@
 
 // RUN: %clang -### -c --target=arm64-apple-macos %s -mcpu=apple-m4 -mtune=apple-m5 2>&1 | FileCheck %s --check-prefixes=CPU-APPLE-M4,TUNE-APPLE-M5
 
+// Explicit A18 Pro tuning must not select its ISA or change the ABI.
+// RUN: %clang -### -c --target=arm64-apple-macos %s -mtune=apple-a18-pro 2>&1 | FileCheck %s --check-prefixes=CPU-MACOS-DEFAULT,TUNE-A18-PRO
+// RUN: %clang -### -c --target=arm64-apple-macos %s -mtune=apple-a18-pro+nosme 2>&1 | FileCheck %s --check-prefixes=CPU-MACOS-DEFAULT,TUNE-A18-PRO
+// RUN: %clang -### -c --target=arm64-apple-macos %s -mcpu=apple-a18-pro 2>&1 | FileCheck %s --check-prefixes=CPU-A18-PRO,NO-TUNE
+// RUN: %clang -### -c --target=arm64e-apple-macos %s -mcpu=apple-a18-pro -mtune=apple-m5 2>&1 | FileCheck %s --check-prefixes=CPU-A18-PRO,TUNE-APPLE-M5
+
+// CPU-A18-PRO: "-target-cpu" "apple-a18-pro"
 // CPU-MACOS-DEFAULT: "-target-cpu" "apple-m1"
 // CPU-APPLE-M4: "-target-cpu" "apple-m4"
 
 // TUNE-MACOS-DEFAULT: "-tune-cpu" "apple-m5"
 // TUNE-APPLE-M5: "-tune-cpu" "apple-m5"
 // TUNE-GENERIC: "-tune-cpu" "generic"
+// TUNE-A18-PRO: "-tune-cpu" "apple-a18-pro"
 // NO-TUNE-NOT: "-tune-cpu"
