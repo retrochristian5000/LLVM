@@ -689,6 +689,52 @@ TEST(getDarwinHostCPUName, AppleA18ProfileResolves) {
   EXPECT_EQ(sys::detail::getHostCPUNameForAppleARM(0x204526d0), "apple-a18");
 }
 
+TEST(getDarwinHostCPUFeatures, A18ProUnavailablePrerequisiteWins) {
+  const auto CPU = AArch64::parseCpu("apple-a18-pro");
+  const auto SME = AArch64::targetFeatureToExtension("+sme");
+  const auto SME2 = AArch64::targetFeatureToExtension("+sme2");
+  const auto BF16 = AArch64::targetFeatureToExtension("+bf16");
+  ASSERT_TRUE(CPU);
+  ASSERT_TRUE(SME);
+  ASSERT_TRUE(SME2);
+  ASSERT_TRUE(BF16);
+
+  // Exercise both insertion orders, without relying on a Darwin host.
+  for (bool Reverse : {false, true}) {
+    AArch64::ExtensionSet Extensions;
+    Extensions.addCPUDefaults(*CPU);
+    ASSERT_TRUE(Extensions.Enabled.test(SME->ID));
+    ASSERT_TRUE(Extensions.Enabled.test(SME2->ID));
+
+    StringMap<bool> Features;
+    Features[Reverse ? "sme2" : "sme"] = Reverse;
+    Features[Reverse ? "sme" : "sme2"] = !Reverse;
+    Features["bf16"] = true;
+    ASSERT_TRUE(Extensions.applyHostFeatures(Features));
+    EXPECT_FALSE(Extensions.Enabled.test(SME->ID));
+    EXPECT_FALSE(Extensions.Enabled.test(SME2->ID));
+    EXPECT_TRUE(Extensions.Enabled.test(BF16->ID));
+
+    // Explicit user modifiers are processed after host reports.
+    ASSERT_TRUE(Extensions.parseModifier("sme2"));
+    EXPECT_TRUE(Extensions.Enabled.test(SME->ID));
+    EXPECT_TRUE(Extensions.Enabled.test(SME2->ID));
+  }
+}
+
+TEST(getDarwinHostCPUFeatures, RejectUnknownReportWithoutMutation) {
+  const auto CPU = AArch64::parseCpu("apple-a18-pro");
+  ASSERT_TRUE(CPU);
+  AArch64::ExtensionSet Extensions;
+  Extensions.addCPUDefaults(*CPU);
+  const auto Before = Extensions.Enabled;
+  StringMap<bool> Features;
+  Features["sme"] = false;
+  Features["not-an-aarch64-extension"] = true;
+  EXPECT_FALSE(Extensions.applyHostFeatures(Features));
+  EXPECT_EQ(Extensions.Enabled, Before);
+}
+
 TEST(getDarwinHostCPUName, AppleARMFamilyMapping) {
   // A18 Pro and A18 have different Darwin CPU-family identifiers.
   EXPECT_EQ(sys::detail::getHostCPUNameForAppleARM(0x75d4acb9),

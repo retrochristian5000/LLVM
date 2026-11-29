@@ -345,6 +345,26 @@ void AArch64::ExtensionSet::disable(ArchExtKind E) {
       disable(Dep.Later);
 }
 
+bool AArch64::ExtensionSet::applyHostFeatures(
+    const StringMap<bool> &HostFeatures) {
+  std::vector<ArchExtKind> Available, Unavailable;
+  for (const auto &[Feature, IsAvailable] : HostFeatures) {
+    auto Ext = targetFeatureToExtension(("+" + Feature).str());
+    if (!Ext)
+      return false;
+    (IsAvailable ? Available : Unavailable).push_back(Ext->ID);
+  }
+
+  // StringMap has no dependency order. Apply all positive reports before
+  // negative reports so enabling a dependent extension cannot undo an
+  // explicitly unavailable prerequisite (e.g. SME2 and SME).
+  for (ArchExtKind E : Available)
+    enable(E);
+  for (ArchExtKind E : Unavailable)
+    disable(E);
+  return true;
+}
+
 void AArch64::ExtensionSet::addCPUDefaults(const CpuInfo &CPU) {
   LLVM_DEBUG(llvm::dbgs() << "addCPUDefaults(" << StrTab[CPU.Name] << ")\n");
   BaseArch = &ArchInfos[CPU.ArchIdx];

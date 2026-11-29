@@ -196,6 +196,11 @@ struct ExtensionSet {
   // arcitecture versions.
   LLVM_ABI void disable(ArchExtKind E);
 
+  // Apply unordered native host feature reports. Explicitly unavailable
+  // prerequisites take precedence over dependent extensions. Return false
+  // without modifying the set if any reported feature is unrecognized.
+  LLVM_ABI bool applyHostFeatures(const StringMap<bool> &HostFeatures);
+
   // Add default extensions for the given CPU. Records the base architecture,
   // to later resolve dependencies which depend on it.
   LLVM_ABI void addCPUDefaults(const CpuInfo &CPU);

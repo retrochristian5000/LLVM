@@ -158,21 +158,7 @@ static bool DecodeAArch64Features(const Driver &D, StringRef text,
 }
 
 static bool DecodeAArch64HostFeatures(llvm::AArch64::ExtensionSet &Extensions) {
-  llvm::StringMap<bool> HostFeatures = llvm::sys::getHostCPUFeatures();
-
-  for (auto &[Feature, Enabled] : HostFeatures) {
-    std::string F = ("+" + Feature).str();
-    if (auto AE = llvm::AArch64::targetFeatureToExtension(F)) {
-      if (Enabled)
-        Extensions.enable(AE->ID);
-      else
-        Extensions.disable(AE->ID);
-      continue;
-    }
-    return false;
-  }
-
-  return true;
+  return Extensions.applyHostFeatures(llvm::sys::getHostCPUFeatures());
 }
 
 // Check if the CPU name and feature modifiers in -mcpu are legal. If yes,
