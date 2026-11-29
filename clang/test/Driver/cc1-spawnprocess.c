@@ -23,6 +23,11 @@
 // RUN:     %clang -fintegrated-cc1 -c -### %s 2>&1 \
 // RUN:     | FileCheck %s --check-prefix=NO
 
+// Exercise the same ordering after response-file expansion.
+// RUN: echo "-fintegrated-cc1" > %t.early.rsp
+// RUN: %clang --target=x86_64-linux @%t.early.rsp -fno-integrated-cc1 -c -### %s 2>&1 | FileCheck %s --check-prefix=NO
+// RUN: %clang --target=x86_64-linux -fno-integrated-cc1 @%t.early.rsp -fintegrated-as -c -### %s 2>&1 | FileCheck %s --check-prefix=YES
+
 // YES: (in-process)
 // NO-NOT: (in-process)
 

@@ -11,6 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "EarlyOptions.h"
 #include "clang/Driver/Driver.h"
 #include "clang/Basic/DiagnosticOptions.h"
 #include "clang/Basic/HeaderInclude.h"
@@ -279,16 +280,13 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
 
   // Handle options that need handling before the real command line parsing in
   // Driver::BuildCompilation()
-  bool CanonicalPrefixes = true;
-  for (int i = 1, size = Args.size(); i < size; ++i) {
-    // Skip end-of-line response file markers
-    if (Args[i] == nullptr)
-      continue;
-    if (StringRef(Args[i]) == "-canonical-prefixes")
-      CanonicalPrefixes = true;
-    else if (StringRef(Args[i]) == "-no-canonical-prefixes")
-      CanonicalPrefixes = false;
-  }
+  // Skip argv[0] and preserve the last explicit prefix option. The C
+  // scanner accepts response-file null markers and the full size_t count.
+  bool CanonicalPrefixes =
+      Args.size() <= 1 ||
+      clang_driver_last_flag(Args.size() - 1, Args.data() + 1,
+                             "-canonical-prefixes", "-no-canonical-prefixes",
+                             true);
 
   // Handle CL and _CL_ which permits additional command line options to be
   // prepended or appended.
@@ -328,12 +326,9 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
   // should spawn a new clang subprocess (old behavior).
   // Not having an additional process saves some execution time of Windows,
   // and makes debugging and profiling easier.
-  bool UseNewCC1Process = CLANG_SPAWN_CC1;
-  for (const char *Arg : Args)
-    UseNewCC1Process = llvm::StringSwitch<bool>(Arg)
-                           .Case("-fno-integrated-cc1", true)
-                           .Case("-fintegrated-cc1", false)
-                           .Default(UseNewCC1Process);
+  bool UseNewCC1Process =
+      clang_driver_last_flag(Args.size(), Args.data(), "-fno-integrated-cc1",
+                             "-fintegrated-cc1", CLANG_SPAWN_CC1);
 
   std::unique_ptr<DiagnosticOptions> DiagOpts = CreateAndPopulateDiagOpts(Args);
   // Driver's diagnostics don't use suppression mappings, so don't bother
