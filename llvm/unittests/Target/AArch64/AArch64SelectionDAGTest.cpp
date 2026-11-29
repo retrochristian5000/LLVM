@@ -6,6 +6,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "AArch64SelectionDAGInfo.h"
+#include "AArch64Subtarget.h"
 #include "llvm/Analysis/MemoryLocation.h"
 #include "llvm/Analysis/OptimizationRemarkEmitter.h"
 #include "llvm/AsmParser/Parser.h"
@@ -84,6 +85,42 @@ protected:
   std::unique_ptr<MachineFunction> MF;
   std::unique_ptr<SelectionDAG> DAG;
 };
+
+TEST_F(AArch64SelectionDAGTest, DarwinStreamingVectorLengthBounds) {
+  Triple TT("arm64-apple-macosx");
+  std::string Error;
+  const Target *T = TargetRegistry::lookupTarget(TT, Error);
+  ASSERT_NE(T, nullptr) << Error;
+  std::unique_ptr<TargetMachine> DarwinTM(T->createTargetMachine(
+      TT, "apple-a18-pro", "+sme,+sme2,-sve,-sve2", TargetOptions(),
+      std::nullopt));
+  ASSERT_NE(DarwinTM, nullptr);
+
+  SMDiagnostic SMError;
+  auto Mod = parseAssemblyString(R"(
+    define void @unbounded() vscale_range(2, 0) #0 { ret void }
+    define void @bounded() vscale_range(2, 8) #0 { ret void }
+    define void @fixed() vscale_range(4) #0 { ret void }
+    attributes #0 = { "aarch64_pstate_sm_body" }
+  )", SMError, Context);
+  ASSERT_NE(Mod, nullptr);
+  Mod->setDataLayout(DarwinTM->createDataLayout());
+
+  auto CheckBounds = [&](StringRef Name, unsigned Min, unsigned Max,
+                         unsigned Fixed) {
+    const auto *ST = static_cast<const AArch64Subtarget *>(
+        DarwinTM->getSubtargetImpl(*Mod->getFunction(Name)));
+    ASSERT_NE(ST, nullptr);
+    EXPECT_TRUE(ST->isStreamingSVEAvailable());
+    EXPECT_FALSE(ST->hasSVE());
+    EXPECT_EQ(ST->getMinSVEVectorSizeInBits(), Min);
+    EXPECT_EQ(ST->getMaxSVEVectorSizeInBits(), Max);
+    EXPECT_EQ(ST->getSVEVectorSizeInBits(), Fixed);
+  };
+  CheckBounds("unbounded", 256, 0, 0);
+  CheckBounds("bounded", 256, 1024, 0);
+  CheckBounds("fixed", 512, 512, 512);
+}
 
 TEST_F(AArch64SelectionDAGTest, computeKnownBits_ZERO_EXTEND_VECTOR_INREG) {
   SDLoc Loc;

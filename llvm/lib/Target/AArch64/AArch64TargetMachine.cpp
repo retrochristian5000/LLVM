@@ -53,6 +53,7 @@
 #include "llvm/Transforms/Scalar.h"
 #include "llvm/Transforms/Utils/LowerIFunc.h"
 #include "llvm/Transforms/Vectorize/LoopIdiomVectorize.h"
+#include <limits>
 #include <memory>
 
 using namespace llvm;
@@ -452,27 +453,31 @@ AArch64TargetMachine::getSubtargetImpl(const Function &F) const {
 
   unsigned MinSVEVectorSize = 0;
   unsigned MaxSVEVectorSize = 0;
-  if (F.hasFnAttribute(Attribute::VScaleRange)) {
-    ConstantRange CR = getVScaleRange(&F, 64);
-    MinSVEVectorSize = CR.getUnsignedMin().getZExtValue() * 128;
-    MaxSVEVectorSize = CR.getUnsignedMax().getZExtValue() * 128;
+  Attribute VScaleAttr = F.getFnAttribute(Attribute::VScaleRange);
+  if (VScaleAttr.isValid()) {
+    // Preserve the IR's unbounded maximum as the subtarget's zero sentinel.
+    // A ConstantRange's unsigned maximum is not a finite vector-length bound
+    // when vscale_range has no maximum.
+    constexpr unsigned MaxRepresentableVScale =
+        std::numeric_limits<unsigned>::max() / 128;
+    unsigned Min = VScaleAttr.getVScaleRangeMin();
+    std::optional<unsigned> Max = VScaleAttr.getVScaleRangeMax();
+    if (Min > MaxRepresentableVScale)
+      reportFatalUsageError("minimum SVE vector length is not representable");
+    MinSVEVectorSize = Min * 128;
+    // An upper bound beyond the representation imposes no useful constraint
+    // on the target's vector lengths. Do not truncate it into a false bound.
+    if (Max && *Max <= MaxRepresentableVScale)
+      MaxSVEVectorSize = *Max * 128;
   } else {
     MinSVEVectorSize = SVEVectorBitsMinOpt;
     MaxSVEVectorSize = SVEVectorBitsMaxOpt;
   }
 
-  assert(MinSVEVectorSize % 128 == 0 &&
-         "SVE requires vector length in multiples of 128!");
-  assert(MaxSVEVectorSize % 128 == 0 &&
-         "SVE requires vector length in multiples of 128!");
-  assert((MaxSVEVectorSize >= MinSVEVectorSize || MaxSVEVectorSize == 0) &&
-         "Minimum SVE vector size should not be larger than its maximum!");
-
-  // Sanitize user input in case of no asserts
-  if (MaxSVEVectorSize != 0) {
-    MinSVEVectorSize = std::min(MinSVEVectorSize, MaxSVEVectorSize);
-    MaxSVEVectorSize = std::max(MinSVEVectorSize, MaxSVEVectorSize);
-  }
+  if (MinSVEVectorSize % 128 != 0 || MaxSVEVectorSize % 128 != 0)
+    reportFatalUsageError("SVE requires vector length in multiples of 128");
+  if (MaxSVEVectorSize != 0 && MaxSVEVectorSize < MinSVEVectorSize)
+    reportFatalUsageError("minimum SVE vector length exceeds maximum");
 
   SmallString<512> Key;
   // This lookup is hot during repeated TTI queries, so build the key directly
