@@ -9,6 +9,7 @@
 #include "llvm/Support/Allocator.h"
 #include "gtest/gtest.h"
 #include <cstdlib>
+#include <new>
 
 using namespace llvm;
 
@@ -273,6 +274,39 @@ TEST(AllocatorTest, TestBigAlignment) {
   // We test that the last slab size is not the default 4096 byte slab, but
   // rather a custom sized slab that is larger.
   EXPECT_GT(MockSlabAllocator::GetLastSlabSize(), 4096u);
+}
+
+// Replacing a typed region must destroy its old objects, but keep the
+// transferred objects alive until the destination region is destroyed.
+TEST(AllocatorTest, SpecificMoveAssignmentDestroysDestination) {
+  unsigned SourceCalls = 0;
+  unsigned DestinationCalls = 0;
+  struct Tracked {
+    unsigned *Calls;
+    explicit Tracked(unsigned &Calls) : Calls(&Calls) {}
+    ~Tracked() { ++*Calls; }
+  };
+  {
+    SpecificBumpPtrAllocator<Tracked> Source;
+    SpecificBumpPtrAllocator<Tracked> Destination;
+    auto *Transferred = ::new (Source.Allocate()) Tracked(SourceCalls);
+    ::new (Destination.Allocate()) Tracked(DestinationCalls);
+    ::new (Destination.Allocate()) Tracked(DestinationCalls);
+
+    Destination = std::move(Source);
+    EXPECT_EQ(2u, DestinationCalls);
+    EXPECT_EQ(0u, SourceCalls);
+    EXPECT_FALSE(Source.identifyObject(Transferred));
+    EXPECT_TRUE(Destination.identifyObject(Transferred));
+
+    // Self-move must not destroy the live region.
+    auto &Alias = Destination;
+    Destination = std::move(Alias);
+    EXPECT_EQ(0u, SourceCalls);
+    EXPECT_TRUE(Destination.identifyObject(Transferred));
+  }
+  EXPECT_EQ(1u, SourceCalls);
+  EXPECT_EQ(2u, DestinationCalls);
 }
 
 // Over-aligned element type: Allocate() honors alignof(T) > MinAlign and

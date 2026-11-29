@@ -312,7 +312,7 @@ public:
   }
 
   void PrintStats() const {
-    detail::printBumpPtrAllocatorStats(Slabs.size(), getTotalMemory());
+    detail::printBumpPtrAllocatorStats(GetNumSlabs(), getTotalMemory());
   }
 
 private:
@@ -414,6 +414,11 @@ public:
   ~SpecificBumpPtrAllocator() { DestroyAll(); }
 
   SpecificBumpPtrAllocator &operator=(SpecificBumpPtrAllocator &&RHS) {
+    if (this == &RHS)
+      return *this;
+    // Release resources owned by the destination objects before replacing
+    // their backing slabs. The raw allocator cannot run their destructors.
+    DestroyAll();
     Allocator = std::move(RHS.Allocator);
     return *this;
   }
