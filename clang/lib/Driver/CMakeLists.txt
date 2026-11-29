@@ -24,8 +24,11 @@ endif()
 
 if(CLANG_HAVE_DARWIN_FOUNDATION)
   set(darwin_host_sources ToolChains/DarwinHostVersion.m)
+  # LLVMSupport provides C++ PCH only; the Objective-C bridge cannot reuse it.
   set_source_files_properties(${darwin_host_sources}
-    PROPERTIES COMPILE_OPTIONS "${CLANG_DARWIN_OBJC_OPTIONS}")
+    PROPERTIES
+      COMPILE_OPTIONS "${CLANG_DARWIN_OBJC_OPTIONS}"
+      SKIP_PRECOMPILE_HEADERS ON)
   list(APPEND system_libs "${CLANG_DARWIN_FOUNDATION_FRAMEWORK}"
     "${CLANG_DARWIN_OBJC_LIBRARY}")
 endif()
