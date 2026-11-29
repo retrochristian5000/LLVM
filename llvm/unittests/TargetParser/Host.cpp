@@ -767,6 +767,41 @@ TEST(getDarwinHostCPUFeatures, A18ProOptionalSMEArithmetic) {
   }
 }
 
+TEST(getDarwinHostCPUFeatures, A18ProStreamingVectorsWithoutSVE) {
+  const auto CPU = AArch64::parseCpu("apple-a18-pro");
+  const auto SVE = AArch64::targetFeatureToExtension("+sve");
+  const auto SVE2 = AArch64::targetFeatureToExtension("+sve2");
+  const auto SME = AArch64::targetFeatureToExtension("+sme");
+  const auto SME2 = AArch64::targetFeatureToExtension("+sme2");
+  const auto Neon = AArch64::targetFeatureToExtension("+neon");
+  ASSERT_TRUE(CPU);
+  ASSERT_TRUE(SVE);
+  ASSERT_TRUE(SVE2);
+  ASSERT_TRUE(SME);
+  ASSERT_TRUE(SME2);
+  ASSERT_TRUE(Neon);
+
+  AArch64::ExtensionSet Extensions;
+  Extensions.addCPUDefaults(*CPU);
+  // Simulate inherited defaults that incorrectly advertise ordinary SVE2.
+  Extensions.enable(SVE2->ID);
+  ASSERT_TRUE(Extensions.Enabled.test(SVE->ID));
+  ASSERT_TRUE(Extensions.Enabled.test(SVE2->ID));
+
+  StringMap<bool> Features;
+  Features["sve"] = false;
+  Features["sve2"] = false;
+  Features["sme"] = true;
+  Features["sme2"] = true;
+  Features["neon"] = true;
+  ASSERT_TRUE(Extensions.applyHostFeatures(Features));
+  EXPECT_FALSE(Extensions.Enabled.test(SVE->ID));
+  EXPECT_FALSE(Extensions.Enabled.test(SVE2->ID));
+  EXPECT_TRUE(Extensions.Enabled.test(SME->ID));
+  EXPECT_TRUE(Extensions.Enabled.test(SME2->ID));
+  EXPECT_TRUE(Extensions.Enabled.test(Neon->ID));
+}
+
 TEST(getDarwinHostCPUFeatures, RejectUnknownReportWithoutMutation) {
   const auto CPU = AArch64::parseCpu("apple-a18-pro");
   ASSERT_TRUE(CPU);
@@ -837,6 +872,12 @@ TEST(getDarwinHostCPUFeatures, MatchesReportedInstructions) {
   EXPECT_EQ(Features.lookup("complxnum"), Has("hw.optional.arm.FEAT_FCMA"));
   EXPECT_EQ(Features.lookup("rcpc-immo"), Has("hw.optional.arm.FEAT_LRCPC2"));
   EXPECT_EQ(Features.lookup("altnzcv"), Has("hw.optional.arm.FEAT_FlagM2"));
+  const bool HasSVE = Has("hw.optional.arm.FEAT_SVE");
+  EXPECT_TRUE(Features.count("sve"));
+  EXPECT_TRUE(Features.count("sve2"));
+  EXPECT_EQ(Features.lookup("sve"), HasSVE);
+  EXPECT_EQ(Features.lookup("sve2"),
+            HasSVE && Has("hw.optional.arm.FEAT_SVE2"));
   const bool HasSME = Has("hw.optional.arm.FEAT_SME");
   EXPECT_EQ(Features.lookup("sme"), HasSME);
   EXPECT_EQ(Features.lookup("sme2"),

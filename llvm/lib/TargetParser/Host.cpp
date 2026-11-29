@@ -2568,6 +2568,13 @@ StringMap<bool> sys::getHostCPUFeatures() {
   Features["sha3"] = AdvSIMD && Has("hw.optional.arm.FEAT_SHA3") &&
                      Has("hw.optional.arm.FEAT_SHA512");
 
+  // Apple's SME implementation exposes SVE only in streaming mode. Keep
+  // non-streaming SVE reports independent of SME, even when the CPU model
+  // has inherited extensions. An absent capability is not a positive report.
+  // See XNU doc/arm/sme.md.
+  Features["sve"] = Has("hw.optional.arm.FEAT_SVE");
+  Features["sve2"] = Features["sve"] && Has("hw.optional.arm.FEAT_SVE2");
+
   Features["sme"] = Has("hw.optional.arm.FEAT_SME");
   Features["sme2"] = Features["sme"] && Has("hw.optional.arm.FEAT_SME2");
 
