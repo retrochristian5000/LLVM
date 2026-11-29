@@ -121,7 +121,8 @@ END_COMPILERRT_FUNCTION(__arm_tpidr2_restore)
 .p2align 2
 DEFINE_COMPILERRT_FUNCTION(__arm_sme_state)
 	.variant_pcs	SYMBOL_NAME(__arm_sme_state)
-  orr x0, x0, #0xC000000000000000
+  // Initialize the entire result: AAPCS64 reserves bits 2-61 as zero.
+  mov x0, #0xC000000000000000
   mrs x16, SVCR
   bfxil x0, x16, #0, #2
   mrs x1, TPIDR2_EL0
