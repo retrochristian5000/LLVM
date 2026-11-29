@@ -22,7 +22,16 @@ if(LLVM_PTHREAD_LIB)
   list(APPEND system_libs ${LLVM_PTHREAD_LIB})
 endif()
 
+if(CLANG_HAVE_DARWIN_FOUNDATION)
+  set(darwin_host_sources ToolChains/DarwinHostVersion.m)
+  set_source_files_properties(${darwin_host_sources}
+    PROPERTIES COMPILE_OPTIONS "${CLANG_DARWIN_OBJC_OPTIONS}")
+  list(APPEND system_libs "${CLANG_DARWIN_FOUNDATION_FRAMEWORK}"
+    "${CLANG_DARWIN_OBJC_LIBRARY}")
+endif()
+
 add_clang_library(clangDriver
+  ${darwin_host_sources}
   Action.cpp
   Compilation.cpp
   CreateASTUnitFromArgs.cpp

@@ -85,6 +85,9 @@
 /* Whether CIR is built into Clang */
 #cmakedefine01 CLANG_ENABLE_CIR
 
+/* Whether the native macOS Foundation host-version bridge is available. */
+#cmakedefine01 CLANG_HAVE_DARWIN_FOUNDATION
+
 /* Whether to use xcselect to find the macOS SDK */
 #cmakedefine CLANG_USE_XCSELECT
 

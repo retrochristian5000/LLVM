@@ -12,3 +12,8 @@
 // RUN:   | FileCheck --check-prefix=CHECK-MACOSX-SYSTEM-VERSION %s
 
 // CHECK-MACOSX-SYSTEM-VERSION-NOT: "-triple" "{{[[:alnum:]_-]*}}99.99.99"
+
+// An explicitly requested deployment version must not be replaced by the host.
+// RUN: %clang -target x86_64-apple-macosx12.3.0 -isysroot %t/SDKs/MacOSX99.99.99.sdk %s -### 2>&1 \
+// RUN:   | FileCheck --check-prefix=EXPLICIT %s
+// EXPLICIT: "-triple" "x86_64-apple-macosx12.3.0"

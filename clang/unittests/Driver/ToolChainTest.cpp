@@ -17,6 +17,10 @@
 #include "clang/Basic/LLVM.h"
 #include "clang/Basic/TargetInfo.h"
 #include "clang/Basic/TargetOptions.h"
+#include "clang/Config/config.h"
+#if CLANG_HAVE_DARWIN_FOUNDATION
+#include "../../lib/Driver/ToolChains/DarwinHostVersion.h"
+#endif
 #include "clang/Driver/Compilation.h"
 #include "clang/Driver/CreateInvocationFromArgs.h"
 #include "clang/Driver/Driver.h"
@@ -38,6 +42,32 @@ using namespace clang;
 using namespace clang::driver;
 
 namespace {
+
+#if CLANG_HAVE_DARWIN_FOUNDATION
+TEST(ToolChainTest, DarwinFoundationHostVersion) {
+  unsigned Major = 42, Minor = 42, Patch = 42;
+  EXPECT_EQ(0, clang_darwin_host_version(nullptr, &Minor, &Patch));
+  EXPECT_EQ(0, clang_darwin_host_version(&Major, nullptr, &Patch));
+  EXPECT_EQ(0, clang_darwin_host_version(&Major, &Minor, nullptr));
+  EXPECT_EQ(42u, Major);
+  EXPECT_EQ(42u, Minor);
+  EXPECT_EQ(42u, Patch);
+
+  int Result = clang_darwin_host_version(&Major, &Minor, &Patch);
+  ASSERT_TRUE(Result == 0 || Result == 1);
+  if (!Result) {
+    EXPECT_EQ(42u, Major);
+    EXPECT_EQ(42u, Minor);
+    EXPECT_EQ(42u, Patch);
+  } else {
+    EXPECT_GE(Major, 10u);
+    EXPECT_LT(Major, 1000u);
+    EXPECT_LT(Minor, 100u);
+    EXPECT_LT(Patch, 100u);
+    EXPECT_FALSE(Major == 10 && Minor == 16);
+  }
+}
+#endif
 
 TEST(ToolChainTest, DarwinConfiguredSDKIncludePaths) {
   using clang::driver::tools::darwin::getSDKIncludePath;

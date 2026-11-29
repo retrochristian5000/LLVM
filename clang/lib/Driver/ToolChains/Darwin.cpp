@@ -28,6 +28,10 @@
 #include "llvm/TargetParser/Triple.h"
 #include <cstdlib> // ::getenv
 
+#if CLANG_HAVE_DARWIN_FOUNDATION
+#include "DarwinHostVersion.h"
+#endif
+
 #ifdef CLANG_USE_XCSELECT
 #include <xcselect.h> // ::xcselect_host_sdk_path
 #endif
@@ -1888,6 +1892,19 @@ void DarwinClang::AddLinkRuntimeLibArgs(const ArgList &Args,
   AddLinkRuntimeLib(Args, CmdArgs, "builtins");
 }
 
+/// Query the product version rather than converting the Darwin kernel release
+/// when Foundation is available. Keep the existing process-triple fallback.
+static VersionTuple getHostMacOSVersion(const llvm::Triple &SystemTriple) {
+#if CLANG_HAVE_DARWIN_FOUNDATION
+  unsigned Major, Minor, Patch;
+  if (clang_darwin_host_version(&Major, &Minor, &Patch))
+    return VersionTuple(Major, Minor, Patch);
+#endif
+  VersionTuple Version;
+  SystemTriple.getMacOSXVersion(Version);
+  return Version;
+}
+
 /// Returns the most appropriate macOS target version for the current process.
 ///
 /// If the macOS SDK version is the same or earlier than the system version,
@@ -1896,8 +1913,7 @@ static std::string getSystemOrSDKMacOSVersion(StringRef MacOSSDKVersion) {
   llvm::Triple SystemTriple(llvm::sys::getProcessTriple());
   if (!SystemTriple.isMacOSX())
     return std::string(MacOSSDKVersion);
-  VersionTuple SystemVersion;
-  SystemTriple.getMacOSXVersion(SystemVersion);
+  VersionTuple SystemVersion = getHostMacOSVersion(SystemTriple);
 
   unsigned Major, Minor, Micro;
   bool HadExtra;
@@ -2489,10 +2505,10 @@ VersionTuple getInferredOSVersion(llvm::Triple::OSType OS,
   case llvm::Triple::Darwin:
   case llvm::Triple::MacOSX:
     // If there is no version specified on triple, and both host and target are
-    // macos, use the host triple to infer OS version.
+    // macos, use the host product version (or process-triple fallback).
     if (Triple.isMacOSX() && SystemTriple.isMacOSX() &&
         !Triple.getOSMajorVersion())
-      SystemTriple.getMacOSXVersion(OsVersion);
+      OsVersion = getHostMacOSVersion(SystemTriple);
     else if (!Triple.getMacOSXVersion(OsVersion))
       TheDriver.Diag(diag::err_drv_invalid_darwin_version)
           << Triple.getOSName();

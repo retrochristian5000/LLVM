@@ -275,6 +275,52 @@ if(CLANG_USE_XCSELECT)
   endif()
 endif()
 
+# Use the macOS product version directly when inferring a deployment target.
+# This is a host facility, not a requirement for Darwin cross-compilers.
+option(CLANG_USE_DARWIN_FOUNDATION
+  "Use Foundation to query the native macOS product version when available." ON)
+set(CLANG_HAVE_DARWIN_FOUNDATION OFF)
+if(CLANG_USE_DARWIN_FOUNDATION AND
+   CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin" AND
+   CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT CMAKE_CROSSCOMPILING)
+  include(CheckLanguage)
+  check_language(OBJC)
+  if(CMAKE_OBJC_COMPILER)
+    enable_language(OBJC)
+    find_library(CLANG_DARWIN_FOUNDATION_FRAMEWORK Foundation)
+    find_library(CLANG_DARWIN_OBJC_LIBRARY objc)
+    if(CLANG_DARWIN_FOUNDATION_FRAMEWORK AND CLANG_DARWIN_OBJC_LIBRARY)
+      include(CMakePushCheckState)
+      include(CheckSourceCompiles)
+      cmake_push_check_state(RESET)
+      set(CLANG_DARWIN_OBJC_OPTIONS
+        -fobjc-arc -fobjc-exceptions -fobjc-arc-exceptions)
+      string(JOIN " " CMAKE_REQUIRED_FLAGS ${CLANG_DARWIN_OBJC_OPTIONS})
+      set(CMAKE_REQUIRED_LIBRARIES
+        "${CLANG_DARWIN_FOUNDATION_FRAMEWORK}" "${CLANG_DARWIN_OBJC_LIBRARY}")
+      set(CMAKE_REQUIRED_INCLUDES "${CMAKE_CURRENT_SOURCE_DIR}/lib/Driver/ToolChains")
+      file(READ "${CMAKE_CURRENT_SOURCE_DIR}/lib/Driver/ToolChains/DarwinHostVersion.m"
+        _clang_darwin_version_source)
+      string(APPEND _clang_darwin_version_source
+        "\nint main(void) { unsigned a, b, c; return !clang_darwin_host_version(&a, &b, &c); }\n")
+      # A static-library-only try_compile would not verify framework linkage.
+      function(clang_check_darwin_foundation source)
+        set(CMAKE_TRY_COMPILE_TARGET_TYPE EXECUTABLE)
+        check_source_compiles(OBJC "${source}" CLANG_DARWIN_FOUNDATION_LINKS)
+      endfunction()
+      clang_check_darwin_foundation("${_clang_darwin_version_source}")
+      unset(_clang_darwin_version_source)
+      cmake_pop_check_state()
+      if(CLANG_DARWIN_FOUNDATION_LINKS)
+        set(CLANG_HAVE_DARWIN_FOUNDATION ON)
+      endif()
+    endif()
+  endif()
+  if(NOT CLANG_HAVE_DARWIN_FOUNDATION)
+    message(STATUS "Clang: Foundation host-version bridge unavailable; using process triple")
+  endif()
+endif()
+
 set(ENABLE_LINKER_BUILD_ID OFF CACHE BOOL "pass --build-id to ld")
 
 set(ENABLE_X86_RELAX_RELOCATIONS ON CACHE BOOL
