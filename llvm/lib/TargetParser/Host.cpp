@@ -2571,6 +2571,14 @@ StringMap<bool> sys::getHostCPUFeatures() {
   Features["sme"] = Has("hw.optional.arm.FEAT_SME");
   Features["sme2"] = Features["sme"] && Has("hw.optional.arm.FEAT_SME2");
 
+  // XNU reports these optional matrix arithmetic extensions separately from
+  // SME/SME2. Do not retain CPU-model defaults when the OS cannot confirm
+  // them. Streaming SVE support does not imply ordinary SVE or SVE2.
+  Features["sme-f64f64"] =
+      Features["sme"] && Has("hw.optional.arm.FEAT_SME_F64F64");
+  Features["sme-i16i64"] =
+      Features["sme"] && Has("hw.optional.arm.FEAT_SME_I16I64");
+
   // Do not infer PAuth_LR or arm64e.x1 from plain pointer authentication.
   return Features;
 }

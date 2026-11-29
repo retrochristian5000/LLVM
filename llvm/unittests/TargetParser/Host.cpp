@@ -722,6 +722,51 @@ TEST(getDarwinHostCPUFeatures, A18ProUnavailablePrerequisiteWins) {
   }
 }
 
+TEST(getDarwinHostCPUFeatures, A18ProOptionalSMEArithmetic) {
+  const auto CPU = AArch64::parseCpu("apple-a18-pro");
+  const auto SME = AArch64::targetFeatureToExtension("+sme");
+  const auto SME2 = AArch64::targetFeatureToExtension("+sme2");
+  const auto F64 = AArch64::targetFeatureToExtension("+sme-f64f64");
+  const auto I64 = AArch64::targetFeatureToExtension("+sme-i16i64");
+  const auto SVE = AArch64::targetFeatureToExtension("+sve");
+  const auto SVE2 = AArch64::targetFeatureToExtension("+sve2");
+  ASSERT_TRUE(CPU);
+  ASSERT_TRUE(SME);
+  ASSERT_TRUE(SME2);
+  ASSERT_TRUE(F64);
+  ASSERT_TRUE(I64);
+  ASSERT_TRUE(SVE);
+  ASSERT_TRUE(SVE2);
+
+  for (bool HasF64 : {false, true}) {
+    for (bool HasI64 : {false, true}) {
+      AArch64::ExtensionSet Extensions;
+      Extensions.addCPUDefaults(*CPU);
+      ASSERT_TRUE(Extensions.Enabled.test(F64->ID));
+      ASSERT_TRUE(Extensions.Enabled.test(I64->ID));
+      StringMap<bool> Features;
+      Features["sme"] = true;
+      Features["sme2"] = true;
+      Features["sme-f64f64"] = HasF64;
+      Features["sme-i16i64"] = HasI64;
+      ASSERT_TRUE(Extensions.applyHostFeatures(Features));
+      EXPECT_TRUE(Extensions.Enabled.test(SME->ID));
+      EXPECT_TRUE(Extensions.Enabled.test(SME2->ID));
+      EXPECT_EQ(Extensions.Enabled.test(F64->ID), HasF64);
+      EXPECT_EQ(Extensions.Enabled.test(I64->ID), HasI64);
+      EXPECT_FALSE(Extensions.Enabled.test(SVE->ID));
+      EXPECT_FALSE(Extensions.Enabled.test(SVE2->ID));
+
+      // No SME arithmetic extension can survive loss of the base extension.
+      Features["sme"] = false;
+      ASSERT_TRUE(Extensions.applyHostFeatures(Features));
+      EXPECT_FALSE(Extensions.Enabled.test(SME2->ID));
+      EXPECT_FALSE(Extensions.Enabled.test(F64->ID));
+      EXPECT_FALSE(Extensions.Enabled.test(I64->ID));
+    }
+  }
+}
+
 TEST(getDarwinHostCPUFeatures, RejectUnknownReportWithoutMutation) {
   const auto CPU = AArch64::parseCpu("apple-a18-pro");
   ASSERT_TRUE(CPU);
@@ -792,6 +837,14 @@ TEST(getDarwinHostCPUFeatures, MatchesReportedInstructions) {
   EXPECT_EQ(Features.lookup("complxnum"), Has("hw.optional.arm.FEAT_FCMA"));
   EXPECT_EQ(Features.lookup("rcpc-immo"), Has("hw.optional.arm.FEAT_LRCPC2"));
   EXPECT_EQ(Features.lookup("altnzcv"), Has("hw.optional.arm.FEAT_FlagM2"));
+  const bool HasSME = Has("hw.optional.arm.FEAT_SME");
+  EXPECT_EQ(Features.lookup("sme"), HasSME);
+  EXPECT_EQ(Features.lookup("sme2"),
+            HasSME && Has("hw.optional.arm.FEAT_SME2"));
+  EXPECT_EQ(Features.lookup("sme-f64f64"),
+            HasSME && Has("hw.optional.arm.FEAT_SME_F64F64"));
+  EXPECT_EQ(Features.lookup("sme-i16i64"),
+            HasSME && Has("hw.optional.arm.FEAT_SME_I16I64"));
 
   // The driver decodes every entry, including disabled extensions.
   // Darwin sysctl names and -march aliases are not backend feature names.
