@@ -778,15 +778,17 @@ set(COMPILER_RT_AARCH64_FMV_USES_GLOBAL_CONSTRUCTOR NOT(FUCHSIA OR APPLE))
 
 if (COMPILER_RT_HAS_AARCH64_SME)
   if (APPLE)
-    # The inline SME capability test does not validate the driver's -march
-    # spelling. Test the assembly flags for the configured Apple ABI instead.
+    # ARM64e requires Armv8.3-A and PAuth. The runtime uses SME2 (ZT0),
+    # so validate both extensions through the actual driver flags, without
+    # a .arch directive that could mask missing command-line features.
+    # Keep this baseline local to the SME runtime, not the whole compiler.
     set(apple_sme_probe_archs ${CMAKE_OSX_ARCHITECTURES})
     list(FILTER apple_sme_probe_archs INCLUDE REGEX "^arm64(e)?$")
     if (NOT apple_sme_probe_archs)
       set(apple_sme_probe_archs default)
     endif()
     set(apple_sme_march "")
-    foreach(march -march=armv8-a+sme -march=armv8a+sme)
+    foreach(march -march=armv8.3-a+sme2 -march=armv8.3a+sme2)
       set(apple_sme_march_supported TRUE)
       foreach(arch IN LISTS apple_sme_probe_archs)
         set(apple_sme_arch_flags "")
@@ -794,7 +796,7 @@ if (COMPILER_RT_HAS_AARCH64_SME)
           set(apple_sme_arch_flags -arch ${arch})
         endif()
         try_compile_only(apple_sme_flag_works
-          SOURCE ".arch armv8-a+sme2\nsmstart\nldr zt0, [sp]"
+          SOURCE "pacia x0, x1\nsmstart\nldr zt0, [sp]"
           FLAGS ${apple_sme_arch_flags} ${march} -x assembler)
         if (NOT apple_sme_flag_works)
           set(apple_sme_march_supported FALSE)
@@ -807,7 +809,7 @@ if (COMPILER_RT_HAS_AARCH64_SME)
       endif()
     endforeach()
     if (NOT apple_sme_march)
-      message(FATAL_ERROR "Apple SME ABI assembly: neither -march=armv8-a+sme nor -march=armv8a+sme works for ${apple_sme_probe_archs}; see CMakeError.log")
+      message(FATAL_ERROR "Apple SME ABI assembly: neither -march=armv8.3-a+sme2 nor -march=armv8.3a+sme2 works for ${apple_sme_probe_archs}; see CMakeError.log")
     endif()
     list(APPEND aarch64_SOURCES aarch64/arm_apple_sme_abi.s)
     set_source_files_properties(aarch64/arm_apple_sme_abi.s PROPERTIES COMPILE_FLAGS "${apple_sme_march}")

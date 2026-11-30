@@ -1,6 +1,6 @@
 #include "../assembly.h"
 
-.arch armv8-a+sme2
+.arch armv8.3-a+sme2
 
 // For Apple platforms at the moment, we just call abort() directly
 // after stopping SM mode unconditionally.
