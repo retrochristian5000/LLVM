@@ -29,56 +29,48 @@ include(CMakeCheckCompilerFlagCommonPatterns)
 # )
 #
 function(try_compile_only output)
-  # NOTE: `SOURCE` needs to be a multi-argument because source code
-  # often contains semicolons which happens to be CMake's list separator
-  # which confuses `cmake_parse_arguments()`.
-  cmake_parse_arguments(ARG "" "" "SOURCE;FLAGS" ${ARGN})
-  if (ARG_UNPARSED_ARGUMENTS)
-    message(FATAL_ERROR "Unexpected arguments \"${ARG_UNPARSED_ARGUMENTS}\"")
+  # PARSE_ARGV preserves semicolons in the original source argument.
+  cmake_parse_arguments(PARSE_ARGV 1 ARG "" "SOURCE" "FLAGS")
+  if(ARG_UNPARSED_ARGUMENTS OR ARG_KEYWORDS_MISSING_VALUES)
+    message(FATAL_ERROR "Unexpected or incomplete arguments to try_compile_only")
   endif()
-  if(NOT ARG_SOURCE)
+  if(NOT DEFINED ARG_SOURCE)
     set(ARG_SOURCE "int foo(int x, int y) { return x + y; }\n")
   endif()
-  set(SIMPLE_C ${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/src.c)
-  file(WRITE ${SIMPLE_C} "${ARG_SOURCE}\n")
-  string(REGEX MATCHALL "<[A-Za-z0-9_]*>" substitutions
-         ${CMAKE_C_COMPILE_OBJECT})
+  set(probe_dir "${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}")
+  file(MAKE_DIRECTORY "${probe_dir}")
+  set(SIMPLE_C "${probe_dir}/src.c")
+  set(test_object "${probe_dir}/test.o")
+  file(WRITE "${SIMPLE_C}" "${ARG_SOURCE}\n")
+  # Do not allow a stale object to satisfy a new compiler probe.
+  file(REMOVE "${test_object}")
 
-  set(TRY_COMPILE_FLAGS "${ARG_FLAGS}")
+  # Parse the compiler rule before substituting paths and argument lists.
+  # In particular, Xcode and SDK paths can contain spaces.
+  separate_arguments(rule NATIVE_COMMAND "${CMAKE_C_COMPILE_OBJECT}")
+  separate_arguments(base_flags NATIVE_COMMAND "${CMAKE_C_FLAGS}")
+  separate_arguments(compiler_arg1 NATIVE_COMMAND "${CMAKE_C_COMPILER_ARG1}")
+  set(TRY_COMPILE_FLAGS ${base_flags} ${ARG_FLAGS})
   if(CMAKE_C_COMPILER_ID MATCHES Clang AND CMAKE_C_COMPILER_TARGET)
     list(APPEND TRY_COMPILE_FLAGS "--target=${CMAKE_C_COMPILER_TARGET}")
   endif()
 
-  string(REPLACE ";" " " extra_flags "${TRY_COMPILE_FLAGS}")
-
-  set(test_compile_command "${CMAKE_C_COMPILE_OBJECT}")
-  foreach(substitution ${substitutions})
-    if(substitution STREQUAL "<CMAKE_C_COMPILER>")
-      string(REPLACE "<CMAKE_C_COMPILER>"
-             "${CMAKE_C_COMPILER}" test_compile_command ${test_compile_command})
-    elseif(substitution STREQUAL "<OBJECT>")
-      string(REPLACE "<OBJECT>"
-             "${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/test.o"
-             test_compile_command ${test_compile_command})
-    elseif(substitution STREQUAL "<SOURCE>")
-      string(REPLACE "<SOURCE>" "${SIMPLE_C}" test_compile_command
-             ${test_compile_command})
-    elseif(substitution STREQUAL "<FLAGS>")
-      string(REPLACE "<FLAGS>" "${CMAKE_C_FLAGS} ${extra_flags}"
-             test_compile_command ${test_compile_command})
+  set(test_compile_command)
+  foreach(arg IN LISTS rule)
+    if(arg STREQUAL "<CMAKE_C_COMPILER>")
+      list(APPEND test_compile_command "${CMAKE_C_COMPILER}" ${compiler_arg1})
+    elseif(arg STREQUAL "<FLAGS>")
+      list(APPEND test_compile_command ${TRY_COMPILE_FLAGS})
     else()
-      string(REPLACE "${substitution}" "" test_compile_command
-             ${test_compile_command})
+      string(REPLACE "<OBJECT>" "${test_object}" arg "${arg}")
+      string(REPLACE "<SOURCE>" "${SIMPLE_C}" arg "${arg}")
+      # Preserve the existing treatment of unused rule substitutions.
+      string(REGEX REPLACE "<[A-Za-z0-9_]*>" "" arg "${arg}")
+      if(NOT arg STREQUAL "")
+        list(APPEND test_compile_command "${arg}")
+      endif()
     endif()
   endforeach()
-
-  # Strip quotes from the compile command, as the compiler is not expecting
-  # quoted arguments (see discussion on D62063 for when this can come up). If
-  # the quotes were there for arguments with spaces in them, the quotes were
-  # not going to help since the string gets split on spaces below.
-  string(REPLACE "\"" "" test_compile_command "${test_compile_command}")
-
-  string(REPLACE " " ";" test_compile_command "${test_compile_command}")
 
   execute_process(
     COMMAND ${test_compile_command}
@@ -98,10 +90,10 @@ function(try_compile_only output)
     endif()
   endforeach()
 
-  if(result EQUAL 0 AND NOT ERRORS_FOUND)
+  if("${result}" STREQUAL "0" AND NOT ERRORS_FOUND AND EXISTS "${test_object}")
     set(${output} True PARENT_SCOPE)
   else()
-    file(APPEND ${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CMakeError.log
+    file(APPEND "${probe_dir}/CMakeError.log"
         "Testing compiler for supporting " ${ARGN} ":\n"
         "Command: ${test_compile_command}\n"
         "${TEST_OUTPUT}\n${TEST_ERROR}\n${result}\n")
@@ -112,7 +104,8 @@ endfunction()
 function(builtin_check_c_compiler_flag flag output)
   if(NOT DEFINED ${output})
     message(STATUS "Performing Test ${output}")
-    try_compile_only(result FLAGS ${flag} ${CMAKE_REQUIRED_FLAGS})
+    separate_arguments(probe_flags NATIVE_COMMAND "${flag} ${CMAKE_REQUIRED_FLAGS}")
+    try_compile_only(result FLAGS ${probe_flags})
     set(${output} ${result} CACHE INTERNAL "Compiler supports ${flag}")
     if(${result})
       message(STATUS "Performing Test ${output} - Success")
@@ -125,8 +118,8 @@ endfunction()
 function(builtin_check_c_compiler_source output source)
   if(NOT DEFINED ${output})
     message(STATUS "Performing Test ${output}")
-    try_compile_only(result SOURCE ${source})
-    set(${output} ${result} CACHE INTERNAL "Compiler supports ${flag}")
+    try_compile_only(result SOURCE "${source}")
+    set(${output} ${result} CACHE INTERNAL "Compiler supports source probe ${output}")
     if(${result})
       message(STATUS "Performing Test ${output} - Success")
     else()
