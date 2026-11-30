@@ -24,6 +24,7 @@
 #include "llvm/TargetParser/RISCVTargetParser.h"
 #include "llvm/TargetParser/Triple.h"
 #include "llvm/TargetParser/X86TargetParser.h"
+#include <cerrno>
 #include <string.h>
 
 // Include the platform-specific parts of this class.
@@ -2516,16 +2517,30 @@ StringMap<bool> sys::getHostCPUFeatures() {
 }
 #elif defined(__APPLE__) && defined(__aarch64__)
 StringMap<bool> sys::getHostCPUFeatures() {
-  StringMap<bool> Features;
+  return detail::getHostCPUFeaturesForAppleARM(
+      [](const char *Name) -> std::optional<bool> {
+        int Enabled = 0;
+        size_t Size = sizeof(Enabled);
+        if (sysctlbyname(Name, &Enabled, &Size, nullptr, 0) != 0) {
+          if (errno == ENOENT)
+            return std::nullopt;
+          return false;
+        }
+        return Size == sizeof(Enabled) && Enabled == 1;
+      });
+}
+#else
+StringMap<bool> sys::getHostCPUFeatures() { return {}; }
+#endif
 
-  // Darwin exposes the available instruction extensions via sysctl, not the
-  // Linux HWCAP API. An absent key is not evidence of instruction support:
-  // leave the corresponding feature disabled.
-  auto Has = [](const char *Name) {
-    int Enabled = 0;
-    size_t Size = sizeof(Enabled);
-    return sysctlbyname(Name, &Enabled, &Size, nullptr, 0) == 0 &&
-           Size == sizeof(Enabled) && Enabled != 0;
+// Keep the Darwin feature mapping testable on non-Apple build hosts.
+StringMap<bool> sys::detail::getHostCPUFeaturesForAppleARM(
+    function_ref<std::optional<bool>(const char *)> Query) {
+  StringMap<bool> Features;
+  auto Has = [&](const char *Name, const char *Legacy = nullptr) {
+    if (auto Value = Query(Name))
+      return *Value;
+    return Legacy && Query(Legacy).value_or(false);
   };
 
   // Floating point and Advanced SIMD are mandatory for Darwin arm64 userspace
@@ -2538,23 +2553,24 @@ StringMap<bool> sys::getHostCPUFeatures() {
   constexpr bool AdvSIMD = true;
   Features["neon"] = AdvSIMD;
   Features["fp-armv8"] = true;
-  Features["crc"] = Has("hw.optional.arm.FEAT_CRC32") ||
-                    Has("hw.optional.armv8_crc32");
-  Features["lse"] = Has("hw.optional.arm.FEAT_LSE");
+  Features["crc"] = Has("hw.optional.arm.FEAT_CRC32",
+                        "hw.optional.armv8_crc32");
+  Features["lse"] = Has("hw.optional.arm.FEAT_LSE", "hw.optional.armv8_1_atomics");
   Features["lse2"] = Has("hw.optional.arm.FEAT_LSE2");
   Features["bti"] = Has("hw.optional.arm.FEAT_BTI");
   Features["cssc"] = Has("hw.optional.arm.FEAT_CSSC");
   Features["pauth"] = Has("hw.optional.arm.FEAT_PAuth");
+  Features["fpac"] = Features["pauth"] && Has("hw.optional.arm.FEAT_FPAC");
   Features["dotprod"] = Has("hw.optional.arm.FEAT_DotProd");
   Features["i8mm"] = Has("hw.optional.arm.FEAT_I8MM");
   Features["bf16"] = Has("hw.optional.arm.FEAT_BF16");
-  Features["fullfp16"] = Has("hw.optional.arm.FEAT_FP16");
-  Features["fp16fml"] = Has("hw.optional.arm.FEAT_FHM");
+  Features["fullfp16"] = Has("hw.optional.arm.FEAT_FP16", "hw.optional.neon_fp16");
+  Features["fp16fml"] = Has("hw.optional.arm.FEAT_FHM", "hw.optional.armv8_2_fhm");
   Features["jsconv"] = Has("hw.optional.arm.FEAT_JSCVT");
   Features["rcpc"] = Has("hw.optional.arm.FEAT_LRCPC");
   Features["rcpc-immo"] = Has("hw.optional.arm.FEAT_LRCPC2");
   Features["rdm"] = Has("hw.optional.arm.FEAT_RDM");
-  Features["complxnum"] = Has("hw.optional.arm.FEAT_FCMA");
+  Features["complxnum"] = Has("hw.optional.arm.FEAT_FCMA", "hw.optional.armv8_3_compnum");
   Features["flagm"] = Has("hw.optional.arm.FEAT_FlagM");
   Features["altnzcv"] = Has("hw.optional.arm.FEAT_FlagM2");
   Features["dit"] = Has("hw.optional.arm.FEAT_DIT");
@@ -2565,8 +2581,8 @@ StringMap<bool> sys::getHostCPUFeatures() {
                     Has("hw.optional.arm.FEAT_PMULL");
   Features["sha2"] = AdvSIMD && Has("hw.optional.arm.FEAT_SHA1") &&
                      Has("hw.optional.arm.FEAT_SHA256");
-  Features["sha3"] = AdvSIMD && Has("hw.optional.arm.FEAT_SHA3") &&
-                     Has("hw.optional.arm.FEAT_SHA512");
+  Features["sha3"] = AdvSIMD && Has("hw.optional.arm.FEAT_SHA3", "hw.optional.armv8_2_sha3") &&
+                     Has("hw.optional.arm.FEAT_SHA512", "hw.optional.armv8_2_sha512");
 
   // Apple's SME implementation exposes SVE only in streaming mode. Keep
   // non-streaming SVE reports independent of SME, even when the CPU model
@@ -2589,9 +2605,6 @@ StringMap<bool> sys::getHostCPUFeatures() {
   // Do not infer PAuth_LR or arm64e.x1 from plain pointer authentication.
   return Features;
 }
-#else
-StringMap<bool> sys::getHostCPUFeatures() { return {}; }
-#endif
 
 #if __APPLE__
 /// \returns the \p triple, but with the Host's arch spliced in.

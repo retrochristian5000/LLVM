@@ -19,6 +19,7 @@
 #include "gtest/gtest.h"
 
 #if defined(__APPLE__) && defined(__aarch64__)
+#include <cerrno>
 #include <sys/sysctl.h>
 #endif
 
@@ -834,28 +835,89 @@ TEST(getDarwinHostCPUName, AppleARMFamilyMapping) {
   EXPECT_EQ(sys::detail::getHostCPUNameForAppleARM(0xdeadbeef), "generic");
 }
 
+TEST(getDarwinHostCPUFeatures, LegacyAliasesRespectModernNegativeReports) {
+  StringMap<bool> Reports;
+  Reports["hw.optional.armv8_crc32"] = true;
+  Reports["hw.optional.armv8_1_atomics"] = true;
+  Reports["hw.optional.neon_fp16"] = true;
+  Reports["hw.optional.armv8_2_fhm"] = true;
+  Reports["hw.optional.armv8_3_compnum"] = true;
+  Reports["hw.optional.armv8_2_sha3"] = true;
+  Reports["hw.optional.armv8_2_sha512"] = true;
+  auto Query = [&](const char *Name) -> std::optional<bool> {
+    auto I = Reports.find(Name);
+    if (I == Reports.end())
+      return std::nullopt;
+    return I->second;
+  };
+  auto Features = sys::detail::getHostCPUFeaturesForAppleARM(Query);
+  for (StringRef Feature : {"crc", "lse", "fullfp16", "fp16fml",
+                            "complxnum", "sha3"})
+    EXPECT_TRUE(Features.lookup(Feature)) << Feature.str();
+  Reports["hw.optional.arm.FEAT_CRC32"] = false;
+  Reports["hw.optional.arm.FEAT_LSE"] = false;
+  Reports["hw.optional.arm.FEAT_FP16"] = false;
+  Reports["hw.optional.arm.FEAT_FHM"] = false;
+  Reports["hw.optional.arm.FEAT_FCMA"] = false;
+  Reports["hw.optional.arm.FEAT_SHA512"] = false;
+  Features = sys::detail::getHostCPUFeaturesForAppleARM(Query);
+  for (StringRef Feature : {"crc", "lse", "fullfp16", "fp16fml",
+                            "complxnum", "sha3"})
+    EXPECT_FALSE(Features.lookup(Feature)) << Feature.str();
+}
+
+TEST(getDarwinHostCPUFeatures, FPACRequiresReportedPAuth) {
+  StringMap<bool> Reports;
+  Reports["hw.optional.arm.FEAT_FPAC"] = true;
+  auto Query = [&](const char *Name) -> std::optional<bool> {
+    auto I = Reports.find(Name);
+    if (I == Reports.end())
+      return std::nullopt;
+    return I->second;
+  };
+  EXPECT_FALSE(sys::detail::getHostCPUFeaturesForAppleARM(Query).lookup("fpac"));
+  Reports["hw.optional.arm.FEAT_PAuth"] = true;
+  EXPECT_TRUE(sys::detail::getHostCPUFeaturesForAppleARM(Query).lookup("fpac"));
+  Reports["hw.optional.arm.FEAT_FPAC"] = false;
+  auto Features = sys::detail::getHostCPUFeaturesForAppleARM(Query);
+  EXPECT_TRUE(Features.lookup("pauth"));
+  EXPECT_FALSE(Features.lookup("fpac"));
+  EXPECT_FALSE(Features.lookup("sve"));
+  EXPECT_FALSE(Features.lookup("sve2"));
+  EXPECT_FALSE(Features.lookup("sme"));
+  for (const auto &Feature : Features)
+    EXPECT_TRUE(AArch64::targetFeatureToExtension(
+                    ("+" + Feature.getKey()).str()).has_value())
+        << Feature.getKey().str();
+}
+
 #if defined(__APPLE__) && defined(__aarch64__)
 TEST(getDarwinHostCPUFeatures, MatchesReportedInstructions) {
   const StringMap<bool> Features = sys::getHostCPUFeatures();
-  auto Has = [](const char *Name) {
+  auto Has = [](const char *Name, const char *Legacy = nullptr) {
     int Enabled = 0;
     size_t Size = sizeof(Enabled);
-    return sysctlbyname(Name, &Enabled, &Size, nullptr, 0) == 0 &&
-           Size == sizeof(Enabled) && Enabled != 0;
+    int Result = sysctlbyname(Name, &Enabled, &Size, nullptr, 0);
+    if (Result != 0 && errno == ENOENT && Legacy) {
+      Size = sizeof(Enabled);
+      Result = sysctlbyname(Legacy, &Enabled, &Size, nullptr, 0);
+    }
+    return Result == 0 && Size == sizeof(Enabled) && Enabled == 1;
   };
 
   // Baseline AArch64/Apple ABI features are guaranteed regardless of whether
   // the optional sysctl keys exist on this macOS release.
   EXPECT_TRUE(Features.lookup("neon"));
   EXPECT_TRUE(Features.lookup("fp-armv8"));
-  EXPECT_EQ(Features.lookup("lse"), Has("hw.optional.arm.FEAT_LSE"));
+  EXPECT_EQ(Features.lookup("lse"), Has("hw.optional.arm.FEAT_LSE", "hw.optional.armv8_1_atomics"));
   EXPECT_EQ(Features.lookup("lse2"), Has("hw.optional.arm.FEAT_LSE2"));
   EXPECT_EQ(Features.lookup("bti"), Has("hw.optional.arm.FEAT_BTI"));
   EXPECT_EQ(Features.lookup("cssc"), Has("hw.optional.arm.FEAT_CSSC"));
   EXPECT_EQ(Features.lookup("pauth"), Has("hw.optional.arm.FEAT_PAuth"));
+  EXPECT_EQ(Features.lookup("fpac"), Has("hw.optional.arm.FEAT_PAuth") &&
+                                        Has("hw.optional.arm.FEAT_FPAC"));
   EXPECT_EQ(Features.lookup("crc"),
-            Has("hw.optional.arm.FEAT_CRC32") ||
-                Has("hw.optional.armv8_crc32"));
+            Has("hw.optional.arm.FEAT_CRC32", "hw.optional.armv8_crc32"));
   EXPECT_EQ(Features.lookup("aes"),
             Has("hw.optional.arm.FEAT_AES") &&
                 Has("hw.optional.arm.FEAT_PMULL"));
@@ -863,13 +925,13 @@ TEST(getDarwinHostCPUFeatures, MatchesReportedInstructions) {
             Has("hw.optional.arm.FEAT_SHA1") &&
                 Has("hw.optional.arm.FEAT_SHA256"));
   EXPECT_EQ(Features.lookup("sha3"),
-            Has("hw.optional.arm.FEAT_SHA3") &&
-                Has("hw.optional.arm.FEAT_SHA512"));
+            Has("hw.optional.arm.FEAT_SHA3", "hw.optional.armv8_2_sha3") &&
+                Has("hw.optional.arm.FEAT_SHA512", "hw.optional.armv8_2_sha512"));
   EXPECT_EQ(Features.lookup("dotprod"),
             Has("hw.optional.arm.FEAT_DotProd"));
   EXPECT_EQ(Features.lookup("i8mm"), Has("hw.optional.arm.FEAT_I8MM"));
   EXPECT_EQ(Features.lookup("bf16"), Has("hw.optional.arm.FEAT_BF16"));
-  EXPECT_EQ(Features.lookup("complxnum"), Has("hw.optional.arm.FEAT_FCMA"));
+  EXPECT_EQ(Features.lookup("complxnum"), Has("hw.optional.arm.FEAT_FCMA", "hw.optional.armv8_3_compnum"));
   EXPECT_EQ(Features.lookup("rcpc-immo"), Has("hw.optional.arm.FEAT_LRCPC2"));
   EXPECT_EQ(Features.lookup("altnzcv"), Has("hw.optional.arm.FEAT_FlagM2"));
   const bool HasSVE = Has("hw.optional.arm.FEAT_SVE");
