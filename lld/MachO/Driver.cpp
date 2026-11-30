@@ -972,12 +972,19 @@ static PlatformVersion parsePlatformVersion(const Arg *arg) {
           .Default(PLATFORM_UNKNOWN);
   if (platformVersion.platform == PLATFORM_UNKNOWN)
     error(Twine("malformed platform: ") + platformStr);
-  // The underlying load command only supports 3 components.
-  if (platformVersion.minimum.tryParse(minVersionStr) ||
-      platformVersion.minimum.getBuild())
+  // Both LC_BUILD_VERSION and LC_VERSION_MIN_* use a 16:8:8 encoding.
+  // Reject versions that cannot round-trip through that representation.
+  // See Apple's mach-o/loader.h:
+  // https://github.com/apple-oss-distributions/xnu/blob/main/EXTERNAL_HEADERS/mach-o/loader.h
+  auto invalidVersion = [](VersionTuple &version, StringRef str) {
+    return version.tryParse(str) || version.getBuild() ||
+           version.getMajor() > 0xffff ||
+           version.getMinor().value_or(0) > 0xff ||
+           version.getSubminor().value_or(0) > 0xff;
+  };
+  if (invalidVersion(platformVersion.minimum, minVersionStr))
     error(Twine("malformed minimum version: ") + minVersionStr);
-  if (platformVersion.sdk.tryParse(sdkVersionStr) ||
-      platformVersion.sdk.getBuild())
+  if (invalidVersion(platformVersion.sdk, sdkVersionStr))
     error(Twine("malformed sdk version: ") + sdkVersionStr);
   return platformVersion;
 }

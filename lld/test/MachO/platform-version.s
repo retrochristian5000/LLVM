@@ -33,6 +33,22 @@
 # FAIL-MALFORM-NOT: malformed platform: {{.*}}
 # FAIL-MALFORM: malformed {{minimum|sdk}} version: {{.*}}
 
+# The version fields in Mach-O load commands must fit in 16:8:8 bits.
+# RUN: not %no-arg-lld -arch x86_64 -o %t %t.o -platform_version macos 65536 27.3 2>&1 \
+# RUN:     | FileCheck --check-prefix=FAIL-MIN-RANGE %s
+# RUN: not %no-arg-lld -arch x86_64 -o %t %t.o -platform_version macos 27.256 27.3 2>&1 \
+# RUN:     | FileCheck --check-prefix=FAIL-MIN-RANGE %s
+# RUN: not %no-arg-lld -arch x86_64 -o %t %t.o -platform_version macos 27.2.256 27.3 2>&1 \
+# RUN:     | FileCheck --check-prefix=FAIL-MIN-RANGE %s
+# FAIL-MIN-RANGE: malformed minimum version:
+# RUN: not %no-arg-lld -arch x86_64 -o %t %t.o -platform_version macos 27.2 65536 2>&1 \
+# RUN:     | FileCheck --check-prefix=FAIL-SDK-RANGE %s
+# RUN: not %no-arg-lld -arch x86_64 -o %t %t.o -platform_version macos 27.2 27.256 2>&1 \
+# RUN:     | FileCheck --check-prefix=FAIL-SDK-RANGE %s
+# RUN: not %no-arg-lld -arch x86_64 -o %t %t.o -platform_version macos 27.2 27.3.256 2>&1 \
+# RUN:     | FileCheck --check-prefix=FAIL-SDK-RANGE %s
+# FAIL-SDK-RANGE: malformed sdk version:
+
 # RUN: %no-arg-lld -arch x86_64 -o %t %t.o 2>&1 \
 # RUN:        -platform_version bridgeOS 1 5
 # RUN: %no-arg-lld -arch x86_64 -o %t %t.o 2>&1 \

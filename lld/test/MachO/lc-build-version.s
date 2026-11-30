@@ -14,6 +14,14 @@
 # MACOS-10-14-NEXT: tool lld
 # MACOS-10-14-NEXT: version {{[0-9\.]+}}
 
+# RUN: %no-arg-lld -arch x86_64 -platform_version macos 27.2 27.3 -o %t.macos-27 %t.o
+# RUN: llvm-objdump --macho --all-headers %t.macos-27 | FileCheck %s --check-prefix=MACOS-27
+# MACOS-27: cmd LC_BUILD_VERSION
+# MACOS-27-NEXT: cmdsize 32
+# MACOS-27-NEXT: platform macos
+# MACOS-27-NEXT: sdk 27.3
+# MACOS-27-NEXT: minos 27.2
+
 # RUN: %lld -platform_version macos 10.13 10.15 -o %t.macos-10-13 %t.o
 # RUN: llvm-objdump --macho --all-headers %t.macos-10-13 | FileCheck %s --check-prefix=MACOS-10-13
 
