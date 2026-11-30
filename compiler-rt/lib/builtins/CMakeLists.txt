@@ -781,6 +781,7 @@ if (COMPILER_RT_HAS_AARCH64_SME)
     # The inline SME capability test does not validate the driver's -march
     # spelling. Test the assembly flags for the configured Apple ABI instead.
     set(apple_sme_probe_archs ${CMAKE_OSX_ARCHITECTURES})
+    list(FILTER apple_sme_probe_archs INCLUDE REGEX "^arm64(e)?$")
     if (NOT apple_sme_probe_archs)
       set(apple_sme_probe_archs default)
     endif()
@@ -791,8 +792,6 @@ if (COMPILER_RT_HAS_AARCH64_SME)
         set(apple_sme_arch_flags "")
         if (arch MATCHES "^arm64(e)?$")
           set(apple_sme_arch_flags -arch ${arch})
-        elseif (NOT arch STREQUAL "default")
-          continue()
         endif()
         try_compile_only(apple_sme_flag_works
           SOURCE ".arch armv8-a+sme2\nsmstart\nldr zt0, [sp]"
