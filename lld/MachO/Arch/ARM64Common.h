@@ -67,14 +67,18 @@ inline void encodeBranch26(uint32_t *loc, SymbolDiagnostic d, uint32_t base,
 
 inline void encodePage21(uint32_t *loc, const Relocation &r, uint32_t base,
                          uint64_t va) {
-  checkInt(loc, r, va, 35);
+  // ADRP encodes a signed 21-bit displacement in 4 KiB pages, so the
+  // page-aligned byte displacement must fit in 33 signed bits.
+  // Arm A-profile Architecture Reference Manual, PC-relative calculation:
+  // https://developer.arm.com/documentation/ddi0487/maa/
+  checkInt(loc, r, va, 33);
   llvm::support::endian::write32le(loc, base | bitField(va, 12, 2, 29) |
                                             bitField(va, 14, 19, 5));
 }
 
 inline void encodePage21(uint32_t *loc, SymbolDiagnostic d, uint32_t base,
                          uint64_t va) {
-  checkInt(loc, d, va, 35);
+  checkInt(loc, d, va, 33);
   llvm::support::endian::write32le(loc, base | bitField(va, 12, 2, 29) |
                                             bitField(va, 14, 19, 5));
 }
