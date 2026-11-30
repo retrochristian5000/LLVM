@@ -603,6 +603,15 @@ endif()
 
 add_subdirectory(lib)
 add_subdirectory(tools)
+
+# A missing CMake target would otherwise be treated as a plain library name
+# by target_link_libraries(), possibly resolving to an unrelated installation.
+# https://cmake.org/cmake/help/latest/command/target_link_libraries.html
+if(CLANG_LINK_CLANG_DYLIB AND NOT TARGET clang-cpp)
+  message(FATAL_ERROR "CLANG_LINK_CLANG_DYLIB=ON requires the clang-cpp target; "
+                      "check LLVM_ENABLE_PIC and whether clang-shlib is enabled "
+                      "on this platform.")
+endif()
 add_subdirectory(runtime)
 
 option(CLANG_BUILD_EXAMPLES "Build CLANG example programs by default." OFF)
