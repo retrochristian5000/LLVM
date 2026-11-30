@@ -120,6 +120,18 @@ void ARM64Common::relocateOne(uint8_t *loc, const Relocation &r, uint64_t value,
   case ARM64_RELOC_GOT_LOAD_PAGEOFF12:
   case ARM64_RELOC_TLVP_LOAD_PAGEOFF12:
     assert(!r.pcrel);
+    // Mach-O instruction addends are carried in ARM64_RELOC_ADDEND, not
+    // combined bitwise with a nonzero immediate in the input instruction.
+    // Match JITLink's Mach-O PAGEOFF12 addend validation.
+    // https://llvm.org/doxygen/MachO__arm64_8cpp_source.html
+    if ((base & 0x003ffc00u) != 0) {
+      uint64_t off = loc - in.bufferStart;
+      const InputSection *isec = offsetToInputSection(&off);
+      std::string locStr = isec ? isec->getLocation(off) : "(invalid location)";
+      error(locStr + ": " + getRelocAttrs(r.type).name +
+            " relocation requires a zero embedded immediate");
+      return;
+    }
     encodePageOff12(loc32, r, base, value);
     break;
   default:

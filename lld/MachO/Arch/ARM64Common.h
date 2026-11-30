@@ -101,16 +101,20 @@ inline void encodePageOff12(uint32_t *loc, Target t, uint32_t base,
     if (scale == 0 && (base & 0x0480'0000) == 0x0480'0000) // 128-bit variant
       scale = 4;
   }
-  const int size = 1 << scale;
-  if ((va & (size - 1)) != 0) {
+  // PAGEOFF12 is relative to the 4 KiB architectural page, not the
+  // 16 KiB Mach-O segment alignment. Scale only after taking the page offset.
+  // https://support.arm.com/documentation/ddi0487/mb/-Part-C-The-AArch64-Instruction-Set/-Chapter-C1-The-A64-Instruction-Set/-C1-3-Address-generation/-C1-3-3-Load-store-addressing-modes
+  const uint32_t pageOffset = va & 0xfff;
+  const unsigned size = 1u << scale;
+  if ((pageOffset & (size - 1)) != 0) {
     reportUnalignedLdrStr(loc, t, va, size);
     return;
   }
 
-  // TODO(gkm): extract embedded addend and warn if != 0
-  // uint64_t addend = ((base & 0x003FFC00) >> 10);
+  const uint32_t immediate = pageOffset >> scale;
+  // Replace the immediate field, retaining the opcode and register fields.
   llvm::support::endian::write32le(loc,
-                                   base | bitField(va, scale, 12 - scale, 10));
+                                   (base & ~0x003ffc00u) | (immediate << 10));
 }
 
 inline uint64_t pageBits(uint64_t address) {
