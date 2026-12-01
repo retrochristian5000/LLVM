@@ -157,14 +157,24 @@ if(APPLE)
   set(DARWIN_osx_BUILTIN_MIN_VER 10.7)
   set(DARWIN_osx_BUILTIN_MIN_VER_FLAG
       -mmacosx-version-min=${DARWIN_osx_BUILTIN_MIN_VER})
-  set(DARWIN_osx_BUILTIN_ALL_POSSIBLE_ARCHS ${X86} ${X86_64})
-  # Add support for arm64 macOS if available in SDK.
-  foreach(arch ${ARM64})
-    sdk_has_arch_support(${DARWIN_osx_SYSROOT} macosx ${arch} MACOS_ARM_SUPPORT)
-    if (MACOS_ARM_SUPPORT)
-     list(APPEND DARWIN_osx_BUILTIN_ALL_POSSIBLE_ARCHS ${arch})
+  if(COMPILER_RT_DARWIN_NATIVE_ARCH_ONLY AND CMAKE_HOST_APPLE AND
+     CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT CMAKE_CROSSCOMPILING)
+    # Explicit native ABI requests must reach the compiler probe even if
+    # SDKSettings.plist omits arm64e or is unavailable.
+    set(DARWIN_osx_BUILTIN_ALL_POSSIBLE_ARCHS ${CMAKE_OSX_ARCHITECTURES})
+    set(DARWIN_osx_CFLAGS ${DARWIN_osx_BUILTIN_MIN_VER_FLAG})
+    if(DARWIN_osx_SYSROOT)
+      list(APPEND DARWIN_osx_CFLAGS -isysroot "${DARWIN_osx_SYSROOT}")
     endif()
-  endforeach(arch)
+  else()
+    set(DARWIN_osx_BUILTIN_ALL_POSSIBLE_ARCHS ${X86} ${X86_64})
+    foreach(arch ${ARM64})
+      sdk_has_arch_support("${DARWIN_osx_SYSROOT}" macosx ${arch} MACOS_ARM_SUPPORT)
+      if(MACOS_ARM_SUPPORT)
+        list(APPEND DARWIN_osx_BUILTIN_ALL_POSSIBLE_ARCHS ${arch})
+      endif()
+    endforeach()
+  endif()
 
   if(COMPILER_RT_ENABLE_IOS)
     list(APPEND DARWIN_EMBEDDED_PLATFORMS ios)
