@@ -105,7 +105,9 @@ set(SANITIZER_SYMBOLIZER_SOURCES
 
 # Explicitly list all sanitizer_common headers. Not all of these are
 # included in sanitizer_common source files, but we need to depend on
-# headers when building our custom unit tests.
+# headers when building our custom unit tests. Assembly include fragments are
+# headers here, not independent translation units; the sanitizer-specific
+# wrappers supply the macros and platform guards needed to assemble them.
 set(SANITIZER_IMPL_HEADERS
   sancov_flags.h
   sancov_flags.inc
@@ -136,6 +138,13 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_common_interceptors_format.inc
   sanitizer_common_interceptors_ioctl.inc
   sanitizer_common_interceptors_memintrinsics.inc
+  sanitizer_common_interceptors_netbsd_compat.inc
+  sanitizer_common_interceptors_vfork_aarch64.inc.S
+  sanitizer_common_interceptors_vfork_arm.inc.S
+  sanitizer_common_interceptors_vfork_i386.inc.S
+  sanitizer_common_interceptors_vfork_loongarch64.inc.S
+  sanitizer_common_interceptors_vfork_riscv64.inc.S
+  sanitizer_common_interceptors_vfork_x86_64.inc.S
   sanitizer_common_interface.inc
   sanitizer_common_interface_posix.inc
   sanitizer_common_syscalls.inc
@@ -155,6 +164,7 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_flat_map.h
   sanitizer_fuchsia.h
   sanitizer_getauxval.h
+  sanitizer_glibc_version.h
   sanitizer_hash.h
   sanitizer_interceptors_ioctl_netbsd.inc
   sanitizer_interface_internal.h
@@ -167,12 +177,14 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_list.h
   sanitizer_local_address_space_view.h
   sanitizer_lzw.h
+  sanitizer_mallinfo.h
   sanitizer_mac.h
   sanitizer_malloc_mac.inc
   sanitizer_mutex.h
   sanitizer_placement_new.h
   sanitizer_platform.h
   sanitizer_platform_interceptors.h
+  sanitizer_platform_limits_freebsd.h
   sanitizer_platform_limits_netbsd.h
   sanitizer_platform_limits_posix.h
   sanitizer_platform_limits_solaris.h
@@ -185,12 +197,14 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_report_decorator.h
   sanitizer_ring_buffer.h
   sanitizer_signal_interceptors.inc
+  sanitizer_solaris.h
   sanitizer_stack_store.h
   sanitizer_stackdepot.h
   sanitizer_stackdepotbase.h
   sanitizer_stacktrace.h
   sanitizer_stacktrace_printer.h
   sanitizer_stoptheworld.h
+  sanitizer_stoptheworld_fuchsia.h
   sanitizer_suppressions.h
   sanitizer_symbolizer.h
   sanitizer_symbolizer_markup_constants.h
@@ -199,18 +213,24 @@ set(SANITIZER_IMPL_HEADERS
   sanitizer_symbolizer_mac.h
   sanitizer_symbolizer_markup.h
   sanitizer_syscall_generic.inc
+  sanitizer_syscall_linux_alpha.inc
   sanitizer_syscall_linux_aarch64.inc
   sanitizer_syscall_linux_arm.inc
+  sanitizer_syscall_linux_hexagon.inc
   sanitizer_syscall_linux_x86_64.inc
   sanitizer_syscall_linux_riscv64.inc
   sanitizer_syscall_linux_loongarch64.inc
   sanitizer_syscalls_netbsd.inc
+  sanitizer_thread_arg_retval.h
+  sanitizer_thread_history.h
   sanitizer_thread_registry.h
   sanitizer_thread_safety.h
   sanitizer_tls_get_addr.h
+  sanitizer_type_traits.h
   sanitizer_vector.h
   sanitizer_win.h
   sanitizer_win_defs.h
+  sanitizer_win_immortalize.h
   sanitizer_win_interception.h
   sanitizer_win_thunk_interception.h
   )
