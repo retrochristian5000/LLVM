@@ -14,10 +14,10 @@
 # RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
 # RUN:   -execute -e _main %t/main.o %t/libpie-test.dylib -o %t/default-pie
 
-## Offset 8: versioned ARM64e user ABI 0; offset 12: MH_EXECUTE;
+## Offset 8: versioned ARM64e executable ABI 1; offset 12: MH_EXECUTE;
 ## offset 24: Mach-O header flags, including MH_PIE (0x200000).
-# RUN: %python -c "import struct,sys; h=open(sys.argv[1],'rb').read(32); assert struct.unpack_from('<I',h,8)[0] == 0x80000002; assert struct.unpack_from('<I',h,12)[0] == 2; assert struct.unpack_from('<I',h,24)[0] & 0x200000" %t/pie
-# RUN: %python -c "import struct,sys; h=open(sys.argv[1],'rb').read(32); assert struct.unpack_from('<I',h,8)[0] == 0x80000002; assert struct.unpack_from('<I',h,12)[0] == 2; assert struct.unpack_from('<I',h,24)[0] & 0x200000" %t/default-pie
+# RUN: %python -c "import struct,sys; h=open(sys.argv[1],'rb').read(32); assert struct.unpack_from('<I',h,8)[0] == 0x81000002; assert struct.unpack_from('<I',h,12)[0] == 2; assert struct.unpack_from('<I',h,24)[0] & 0x200000" %t/pie
+# RUN: %python -c "import struct,sys; h=open(sys.argv[1],'rb').read(32); assert struct.unpack_from('<I',h,8)[0] == 0x81000002; assert struct.unpack_from('<I',h,12)[0] == 2; assert struct.unpack_from('<I',h,24)[0] & 0x200000" %t/default-pie
 
 # RUN: llvm-objdump --macho --chained-fixups %t/pie | FileCheck %s --check-prefix=FIXUPS
 # RUN: llvm-otool -l %t/pie | FileCheck %s --check-prefix=LOADS
