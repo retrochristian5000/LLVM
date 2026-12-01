@@ -572,6 +572,24 @@ TEST(HostTest, getMacOSHostVersion) {
   }
 }
 
+TEST(HostTest, PreserveConfiguredMacOSDeploymentTriple) {
+  const Triple ConfiguredTarget(LLVM_DEFAULT_TARGET_TRIPLE);
+  if (ConfiguredTarget.getVendor() != Triple::Apple ||
+      ConfiguredTarget.getOS() != Triple::MacOSX ||
+      !ConfiguredTarget.getOSMajorVersion())
+    GTEST_SKIP();
+
+#ifdef LLVM_TARGET_TRIPLE_ENV
+  if (std::getenv(LLVM_TARGET_TRIPLE_ENV))
+    GTEST_SKIP();
+#endif
+
+  const Triple DefaultTarget(sys::getDefaultTargetTriple());
+  EXPECT_EQ(ConfiguredTarget.str(), DefaultTarget.str());
+  EXPECT_EQ(ConfiguredTarget.getSubArch(), DefaultTarget.getSubArch());
+  EXPECT_EQ(ConfiguredTarget.getOSVersion(), DefaultTarget.getOSVersion());
+}
+
 // Helper to return AIX system version. Must return void to use ASSERT_*.
 static void getAIXSystemVersion(VersionTuple &SystemVersion) {
   const char *ExePath = "/usr/bin/oslevel";

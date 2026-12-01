@@ -2352,7 +2352,16 @@ bool Triple::isMacOSXVersionLT(unsigned Major, unsigned Minor,
   if (getOS() == Triple::MacOSX)
     return isOSVersionLT(Major, Minor, Micro);
 
-  // Otherwise, compare to the "Darwin" number.
+  // The modern Darwin-to-macOS mapping is not invertible: Darwin 26 and
+  // 27 both map to macOS 27. Use the forward conversion rather than
+  // inventing a kernel version for a product-version comparison.
+  if (getOSMajorVersion() >= 25 || Major >= 26) {
+    VersionTuple Version;
+    return !getMacOSXVersion(Version) ||
+           Version < VersionTuple(Major, Minor, Micro);
+  }
+
+  // Preserve the historical Darwin minor-version comparisons.
   if (Major == 10)
     return isOSVersionLT(Minor + 4, Micro, 0);
   assert(Major >= 11 && "Unexpected major version");

@@ -93,8 +93,14 @@ static std::string updateTripleOSVersion(std::string TargetTripleString) {
 }
 
 std::string sys::getDefaultTargetTriple() {
-  std::string TargetTripleString =
-      updateTripleOSVersion(LLVM_DEFAULT_TARGET_TRIPLE);
+  std::string TargetTripleString = LLVM_DEFAULT_TARGET_TRIPLE;
+  const Triple ConfiguredTarget(TargetTripleString);
+  // An explicit macOS product version is a deployment target, not the
+  // running kernel release. Only the process triple must track uname().
+  if (ConfiguredTarget.getVendor() != Triple::Apple ||
+      ConfiguredTarget.getOS() != Triple::MacOSX ||
+      !ConfiguredTarget.getOSMajorVersion())
+    TargetTripleString = updateTripleOSVersion(TargetTripleString);
 
   // Override the default target with an environment variable named by
   // LLVM_TARGET_TRIPLE_ENV.

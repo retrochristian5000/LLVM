@@ -3165,6 +3165,43 @@ TEST(TripleTest, isMacOSVersionGE) {
   EXPECT_TRUE(T.isMacOSXVersionGE(10, 15, 0));
 }
 
+TEST(TripleTest, ARM64eDarwinProductVersionUpgrade) {
+  struct {
+    const char *Kernel;
+    const char *Product;
+    unsigned Major;
+    unsigned Minor;
+  } Cases[] = {
+      {"darwin25.3.0", "macosx26", 26, 0},
+      {"darwin26.3.0", "macosx27", 27, 0},
+      {"darwin27.3.0", "macosx27.3.0", 27, 3},
+      {"darwin28.0.0", "macosx28.0.0", 28, 0},
+      {"darwin30.2.1", "macosx30.2.1", 30, 2},
+  };
+  for (const auto &C : Cases) {
+    SCOPED_TRACE(C.Kernel);
+    Triple T(Twine("arm64e-apple-") + C.Kernel);
+    VersionTuple Version;
+    ASSERT_TRUE(T.getMacOSXVersion(Version));
+    EXPECT_EQ(C.Major, Version.getMajor());
+    EXPECT_EQ(C.Minor, Version.getMinor().value_or(0));
+    Triple Product(Twine("arm64e-apple-") + C.Product);
+    for (unsigned Major : {26U, 27U, 28U, 30U}) {
+      for (unsigned Minor : {0U, 1U, 3U}) {
+        EXPECT_EQ(Product.isMacOSXVersionLT(Major, Minor),
+                  T.isMacOSXVersionLT(Major, Minor));
+        EXPECT_EQ(Product.isMacOSXVersionGE(Major, Minor),
+                  T.isMacOSXVersionGE(Major, Minor));
+      }
+    }
+    T.setOSName(Twine("macosx" + Version.getAsString()).str());
+    EXPECT_EQ(Product.str(), T.str());
+    EXPECT_TRUE(T.isArm64e());
+    EXPECT_TRUE(T.isOSBinFormatMachO());
+    EXPECT_EQ(Triple::AArch64SubArch_arm64e, T.getSubArch());
+  }
+}
+
 TEST(TripleTest, CanonicalizeOSVersion) {
   EXPECT_EQ(VersionTuple(10, 15, 4),
             Triple::getCanonicalVersionForOS(Triple::MacOSX,
