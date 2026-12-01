@@ -117,14 +117,26 @@ function(clang_compile object_file source)
     list(APPEND compile_flags "-ObjC")
   endif()
 
+  # The test driver uses GCC-style flags, but custom rules need a depfile
+  # explicitly registered with the generator.
+  set(depfile_args)
+  set(depfile_option)
+  if(CMAKE_GENERATOR STREQUAL "Ninja" OR CMAKE_GENERATOR MATCHES "Makefiles")
+    get_filename_component(object_path "${object_file}" ABSOLUTE
+                           BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+    set(depfile_args -MD -MF "${object_path}.d" -MQ "${object_path}")
+    set(depfile_option DEPFILE "${object_path}.d")
+  endif()
   add_custom_command(
     OUTPUT ${object_file}
-    COMMAND ${compiler} ${compile_flags} -c
+    COMMAND ${compiler} ${compile_flags} ${depfile_args} -c
             -o "${object_file}"
             ${source_rpath}
     MAIN_DEPENDENCY ${source}
     DEPENDS ${SOURCE_DEPS}
-    COMMAND_EXPAND_LISTS)
+    ${depfile_option}
+    COMMAND_EXPAND_LISTS
+    VERBATIM)
 endfunction()
 
 # On Darwin, there are no system-wide C++ headers and the just-built clang is

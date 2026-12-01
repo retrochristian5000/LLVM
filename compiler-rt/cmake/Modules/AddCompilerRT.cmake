@@ -334,13 +334,13 @@ function(add_compiler_rt_runtime name type)
       set(output_file_${libname} ${output_name_${libname}}${CMAKE_C_OUTPUT_EXTENSION})
       foreach(substitution ${substitutions})
         if(substitution STREQUAL "<CMAKE_C_COMPILER>")
-          string(REPLACE "<CMAKE_C_COMPILER>" "${CMAKE_C_COMPILER} ${CMAKE_C_COMPILER_ARG1}"
+          string(REPLACE "<CMAKE_C_COMPILER>" "\"${CMAKE_C_COMPILER}\" ${CMAKE_C_COMPILER_ARG1}"
                  compile_command_${libname} ${compile_command_${libname}})
         elseif(substitution STREQUAL "<OBJECT>")
-          string(REPLACE "<OBJECT>" "${output_dir_${libname}}/${output_file_${libname}}"
+          string(REPLACE "<OBJECT>" "\"${output_dir_${libname}}/${output_file_${libname}}\""
                  compile_command_${libname} ${compile_command_${libname}})
         elseif(substitution STREQUAL "<SOURCE>")
-          string(REPLACE "<SOURCE>" "${sources_${libname}}"
+          string(REPLACE "<SOURCE>" "\"${sources_${libname}}\""
                  compile_command_${libname} ${compile_command_${libname}})
         elseif(substitution STREQUAL "<FLAGS>")
           string(REPLACE "<FLAGS>" "${CMAKE_C_FLAGS} ${extra_cflags_${libname}}"
@@ -350,12 +350,24 @@ function(add_compiler_rt_runtime name type)
                  ${compile_command_${libname}})
         endif()
       endforeach()
-      separate_arguments(compile_command_${libname})
+      separate_arguments(compile_command_${libname} NATIVE_COMMAND "${compile_command_${libname}}")
+      set(depfile_args)
+      set(depfile_option)
+      # Custom CRT objects do not get CMake language-level header tracking.
+      if(CMAKE_C_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" AND
+         NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC" AND
+         (CMAKE_GENERATOR STREQUAL "Ninja" OR CMAKE_GENERATOR MATCHES "Makefiles"))
+        set(object_path "${output_dir_${libname}}/${output_file_${libname}}")
+        set(depfile_args -MD -MF "${object_path}.d" -MQ "${object_path}")
+        set(depfile_option DEPFILE "${object_path}.d")
+      endif()
       add_custom_command(
           OUTPUT ${output_dir_${libname}}/${output_file_${libname}}
-          COMMAND ${compile_command_${libname}}
-          DEPENDS ${sources_${libname}}
-          COMMENT "Building C object ${output_file_${libname}}")
+          COMMAND ${compile_command_${libname}} ${depfile_args}
+          DEPENDS ${sources_${libname}} ${LIB_DEPS}
+          ${depfile_option}
+          COMMENT "Building C object ${output_file_${libname}}"
+          VERBATIM)
       add_custom_target(${libname} DEPENDS ${output_dir_${libname}}/${output_file_${libname}})
       set_target_properties(${libname} PROPERTIES FOLDER "Compiler-RT/Codegenning")
       install(FILES ${output_dir_${libname}}/${output_file_${libname}}
