@@ -1,21 +1,25 @@
 function(check_section_exists section output)
-  cmake_parse_arguments(ARG "" "" "SOURCE;FLAGS" ${ARGN})
-  if(NOT ARG_SOURCE)
+  cmake_parse_arguments(PARSE_ARGV 2 ARG "" "SOURCE" "FLAGS")
+  if(ARG_UNPARSED_ARGUMENTS OR ARG_KEYWORDS_MISSING_VALUES)
+    message(FATAL_ERROR "Unexpected or incomplete arguments to check_section_exists")
+  endif()
+  if(NOT DEFINED ARG_SOURCE)
     set(ARG_SOURCE "int main(void) { return 0; }\n")
   endif()
 
   string(RANDOM TARGET_NAME)
   set(TARGET_NAME "${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/cmTC_${TARGET_NAME}.dir")
-  file(MAKE_DIRECTORY ${TARGET_NAME})
+  file(MAKE_DIRECTORY "${TARGET_NAME}")
+  set(source "${TARGET_NAME}/CheckSectionExists.c")
+  set(object "${TARGET_NAME}/CheckSectionExists.o")
+  file(WRITE "${source}" "${ARG_SOURCE}\n")
 
-  file(WRITE "${TARGET_NAME}/CheckSectionExists.c" "${ARG_SOURCE}\n")
-
-  string(REGEX MATCHALL "<[A-Za-z0-9_]*>" substitutions
-         ${CMAKE_C_COMPILE_OBJECT})
-
-  set(try_compile_flags "${ARG_FLAGS}")
+  separate_arguments(rule NATIVE_COMMAND "${CMAKE_C_COMPILE_OBJECT}")
+  separate_arguments(base_flags NATIVE_COMMAND "${CMAKE_C_FLAGS}")
+  separate_arguments(compiler_arg1 NATIVE_COMMAND "${CMAKE_C_COMPILER_ARG1}")
+  set(try_compile_flags ${base_flags} ${ARG_FLAGS})
   if(CMAKE_C_COMPILER_ID MATCHES Clang AND CMAKE_C_COMPILER_TARGET)
-    list(APPEND try_compile_flags "-target ${CMAKE_C_COMPILER_TARGET}")
+    list(APPEND try_compile_flags "--target=${CMAKE_C_COMPILER_TARGET}")
   endif()
   append_list_if(COMPILER_RT_HAS_FNO_LTO_FLAG -fno-lto try_compile_flags)
   if(NOT COMPILER_RT_ENABLE_PGO)
@@ -32,33 +36,21 @@ function(check_section_exists section output)
     endif()
   endif()
 
-  string(REPLACE ";" " " extra_flags "${try_compile_flags}")
-
-  set(test_compile_command "${CMAKE_C_COMPILE_OBJECT}")
-  foreach(substitution ${substitutions})
-    if(substitution STREQUAL "<CMAKE_C_COMPILER>")
-      string(REPLACE "<CMAKE_C_COMPILER>" "${CMAKE_C_COMPILER} ${CMAKE_C_COMPILER_ARG1}"
-             test_compile_command ${test_compile_command})
-    elseif(substitution STREQUAL "<OBJECT>")
-      string(REPLACE "<OBJECT>" "${TARGET_NAME}/CheckSectionExists.o"
-             test_compile_command ${test_compile_command})
-    elseif(substitution STREQUAL "<SOURCE>")
-      string(REPLACE "<SOURCE>" "${TARGET_NAME}/CheckSectionExists.c"
-             test_compile_command ${test_compile_command})
-    elseif(substitution STREQUAL "<FLAGS>")
-      string(REPLACE "<FLAGS>" "${CMAKE_C_FLAGS} ${extra_flags}"
-             test_compile_command ${test_compile_command})
+  set(test_compile_command)
+  foreach(arg IN LISTS rule)
+    if(arg STREQUAL "<CMAKE_C_COMPILER>")
+      list(APPEND test_compile_command "${CMAKE_C_COMPILER}" ${compiler_arg1})
+    elseif(arg STREQUAL "<FLAGS>")
+      list(APPEND test_compile_command ${try_compile_flags})
     else()
-      string(REPLACE "${substitution}" "" test_compile_command
-             ${test_compile_command})
+      string(REPLACE "<OBJECT>" "${object}" arg "${arg}")
+      string(REPLACE "<SOURCE>" "${source}" arg "${arg}")
+      string(REGEX REPLACE "<[A-Za-z0-9_]*>" "" arg "${arg}")
+      if(NOT arg STREQUAL "")
+        list(APPEND test_compile_command "${arg}")
+      endif()
     endif()
   endforeach()
-
-  # Strip quotes from the compile command, as the compiler is not expecting
-  # quoted arguments (potential quotes added from D62063).
-  string(REPLACE "\"" "" test_compile_command "${test_compile_command}")
-
-  string(REPLACE " " ";" test_compile_command "${test_compile_command}")
 
   execute_process(
     COMMAND ${test_compile_command}
@@ -66,26 +58,42 @@ function(check_section_exists section output)
     OUTPUT_VARIABLE TEST_OUTPUT
     ERROR_VARIABLE TEST_ERROR
   )
-
-  # Explicitly throw a fatal error message if test_compile_command fails.
-  if(TEST_RESULT)
-    message(FATAL_ERROR "${TEST_ERROR}")
-    return()
+  if(NOT "${TEST_RESULT}" STREQUAL "0" OR NOT EXISTS "${object}")
+    file(REMOVE_RECURSE "${TARGET_NAME}")
+    message(FATAL_ERROR "Section probe compilation failed (${TEST_RESULT}): ${TEST_OUTPUT}\n${TEST_ERROR}")
+  endif()
+  file(SIZE "${object}" object_size)
+  if(object_size EQUAL 0)
+    file(REMOVE_RECURSE "${TARGET_NAME}")
+    message(FATAL_ERROR "Section probe compiler produced an empty object")
   endif()
 
   execute_process(
-    COMMAND ${CMAKE_OBJDUMP} -h "${TARGET_NAME}/CheckSectionExists.o"
+    COMMAND "${CMAKE_COMMAND}" -E env LC_ALL=C "${CMAKE_OBJDUMP}" -h "${object}"
     RESULT_VARIABLE CHECK_RESULT
     OUTPUT_VARIABLE CHECK_OUTPUT
     ERROR_VARIABLE CHECK_ERROR
   )
-  string(FIND "${CHECK_OUTPUT}" "${section}" SECTION_FOUND)
-
-  if(NOT SECTION_FOUND EQUAL -1)
-    set(${output} TRUE PARENT_SCOPE)
-  else()
-    set(${output} FALSE PARENT_SCOPE)
+  file(REMOVE_RECURSE "${TARGET_NAME}")
+  if(NOT "${CHECK_RESULT}" STREQUAL "0")
+    message(FATAL_ERROR "Section probe object inspection failed (${CHECK_RESULT}): ${CHECK_ERROR}")
   endif()
 
-  file(REMOVE_RECURSE ${TARGET_NAME})
+  # Match the name field in GNU/LLVM objdump section table rows, not a
+  # substring (e.g. .rela.init_array or .init_array.extra).
+  set(found FALSE)
+  set(has_sections FALSE)
+  string(REPLACE "\n" ";" rows "${CHECK_OUTPUT}")
+  foreach(row IN LISTS rows)
+    if(row MATCHES "^[ \t]*[0-9]+[ \t]+([^ \t]+)[ \t]+[0-9a-fA-F]+[ \t]+[0-9a-fA-F]+")
+      set(has_sections TRUE)
+      if(CMAKE_MATCH_1 STREQUAL "${section}")
+        set(found TRUE)
+      endif()
+    endif()
+  endforeach()
+  if(NOT has_sections)
+    message(FATAL_ERROR "Section probe object inspector returned no section rows")
+  endif()
+  set(${output} ${found} PARENT_SCOPE)
 endfunction()
