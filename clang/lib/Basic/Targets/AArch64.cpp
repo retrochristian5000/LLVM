@@ -306,8 +306,8 @@ void AArch64TargetInfo::getTargetDefinesARMV82A(const LangOptions &Opts,
 
 void AArch64TargetInfo::getTargetDefinesARMV83A(const LangOptions &Opts,
                                                 MacroBuilder &Builder) const {
-  Builder.defineMacro("__ARM_FEATURE_COMPLEX", "1");
-  Builder.defineMacro("__ARM_FEATURE_JCVT", "1");
+  // Complex arithmetic and scalar JavaScript conversion macros are emitted
+  // from the effective features, not solely from the architecture version.
   // Also include the Armv8.2 defines
   getTargetDefinesARMV82A(Opts, Builder);
 }
@@ -491,6 +491,11 @@ void AArch64TargetInfo::getTargetDefines(const LangOptions &Opts,
     // 64-bit NEON supports half, single and double precision operations.
     Builder.defineMacro("__ARM_NEON_FP", "0xE");
   }
+
+  if (HasFCMA)
+    Builder.defineMacro("__ARM_FEATURE_COMPLEX", "1");
+  if (HasJSCVT)
+    Builder.defineMacro("__ARM_FEATURE_JCVT", "1");
 
   if (FPU & SveMode)
     Builder.defineMacro("__ARM_FEATURE_SVE", "1");
@@ -895,8 +900,8 @@ void AArch64TargetInfo::computeFeatureLookup() {
       .Case("fmv", HasFMV)
       .Case("fp", FPU & FPUMode)
       .Cases({"neon", "simd"}, FPU & NeonMode)
-      .Case("jscvt", HasJSCVT)
-      .Case("fcma", HasFCMA)
+      .Cases({"jscvt", "jsconv"}, HasJSCVT)
+      .Cases({"fcma", "complxnum"}, HasFCMA)
       .Case("rng", HasRandGen)
       .Case("flagm", HasFlagM)
       .Case("flagm2", HasAlternativeNZCV)
@@ -1016,11 +1021,11 @@ bool AArch64TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
 
     if (Feature == "+neon" || Feature == "+fp-armv8")
       FPU |= NeonMode;
-    if (Feature == "+jscvt") {
+    // The driver and backend use jsconv/complxnum; jscvt/fcma are
+    // the public architecture extension spellings. JSCVT is scalar.
+    if (Feature == "+jsconv" || Feature == "+jscvt")
       HasJSCVT = true;
-      FPU |= NeonMode;
-    }
-    if (Feature == "+fcma") {
+    if (Feature == "+complxnum" || Feature == "+fcma") {
       HasFCMA = true;
       FPU |= NeonMode;
     }
@@ -1352,10 +1357,20 @@ bool AArch64TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
        *ArchInfo == llvm::AArch64::ARMV8R))
     HasRCPC2 = true;
 
+  // The backend's v8.3-A architecture feature implies both instructions.
+  // Preserve that implication for direct cc1 invocations, while honoring
+  // explicit negative feature flags and the final FP/SIMD availability.
+  if (ArchInfo->is_superset(llvm::AArch64::ARMV8_3A))
+    HasFCMA = HasJSCVT = true;
+
   // Check features that are manually disabled by command line options.
   // This needs to be checked after architecture-related features are handled,
   // making sure they are properly disabled when required.
   for (const auto &Feature : Features) {
+    if (Feature == "-complxnum" || Feature == "-fcma")
+      HasFCMA = false;
+    if (Feature == "-jsconv" || Feature == "-jscvt")
+      HasJSCVT = false;
     if (Feature == "-d128")
       HasD128 = false;
     if (Feature == "-rcpc")
@@ -1379,6 +1394,9 @@ bool AArch64TargetInfo::handleTargetFeatures(std::vector<std::string> &Features,
   }
   if (HasNoSVE)
     FPU &= ~SveMode;
+
+  HasFCMA &= (FPU & NeonMode) != 0;
+  HasJSCVT &= (FPU & FPUMode) != 0;
 
   computeFeatureLookup();
   return true;
