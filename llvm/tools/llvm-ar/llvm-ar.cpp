@@ -1118,11 +1118,16 @@ static void createSymbolTable(object::Archive *OldArchive) {
   // When an archive is created or modified, if the s option is given, the
   // resulting archive will have a current symbol table. If the S option
   // is given, it will have no symbol table.
-  // In summary, we only need to update the symbol table if we have none.
-  // This is actually very common because of broken build systems that think
-  // they have to run ranlib.
+  // BSD/Darwin archives may have been produced or modified by another
+  // archiver. An existing index does not establish that its symbols and
+  // member offsets are current. Explicit indexing must regenerate it.
+  // The reader also represents ordinary Darwin archives as K_BSD.
   if (OldArchive->hasSymbolTable()) {
-    if (OldArchive->kind() != object::Archive::K_AIXBIG)
+    auto Kind = OldArchive->kind();
+    if (Kind != object::Archive::K_AIXBIG &&
+        Kind != object::Archive::K_BSD &&
+        Kind != object::Archive::K_DARWIN &&
+        Kind != object::Archive::K_DARWIN64)
       return;
 
     // For archives in the Big Archive format, the bit mode option specifies
