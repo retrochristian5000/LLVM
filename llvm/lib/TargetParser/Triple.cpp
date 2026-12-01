@@ -2299,23 +2299,20 @@ unsigned Triple::getDefaultWCharSize() const {
 
 bool Triple::isCompatibleWith(const Triple &Other) const {
   // On MinGW, C code is usually built with a "w64" vendor, while Rust
-  // often uses a "pc" vendor.
-  bool IgnoreVendor = isWindowsGNUEnvironment();
+  // often uses a "pc" vendor. Both triples must use this environment.
+  bool IgnoreVendor =
+      isWindowsGNUEnvironment() && Other.isWindowsGNUEnvironment();
 
-  // ARM and Thumb triples are compatible, if subarch, vendor and OS match.
+  // ARM and Thumb triples are compatible if their ABI fields match.
   if ((getArch() == Triple::thumb && Other.getArch() == Triple::arm) ||
       (getArch() == Triple::arm && Other.getArch() == Triple::thumb) ||
       (getArch() == Triple::thumbeb && Other.getArch() == Triple::armeb) ||
       (getArch() == Triple::armeb && Other.getArch() == Triple::thumbeb)) {
-    if (getVendor() == Triple::Apple)
-      return getSubArch() == Other.getSubArch() &&
-             getVendor() == Other.getVendor() && getOS() == Other.getOS();
-    else
-      return getSubArch() == Other.getSubArch() &&
-             (getVendor() == Other.getVendor() || IgnoreVendor) &&
-             getOS() == Other.getOS() &&
-             getEnvironment() == Other.getEnvironment() &&
-             getObjectFormat() == Other.getObjectFormat();
+    return getSubArch() == Other.getSubArch() &&
+           (getVendor() == Other.getVendor() || IgnoreVendor) &&
+           getOS() == Other.getOS() &&
+           getEnvironment() == Other.getEnvironment() &&
+           getObjectFormat() == Other.getObjectFormat();
   }
 
   if (getArch() == Triple::amdgpu && Other.getArch() == Triple::amdgpu) {
@@ -2326,13 +2323,8 @@ bool Triple::isCompatibleWith(const Triple &Other) const {
     return AMDGPU::isSubArchCompatible(*this, Other);
   }
 
-  // If vendor is apple, ignore the version number (the environment field)
-  // and the object format.
-  if (getVendor() == Triple::Apple)
-    return getArch() == Other.getArch() && getSubArch() == Other.getSubArch() &&
-           (getVendor() == Other.getVendor() || IgnoreVendor) &&
-           getOS() == Other.getOS();
-
+  // OS versions are not ABI environments. Apple simulator and Mac Catalyst
+  // targets, for example, must not be treated as device targets.
   return getArch() == Other.getArch() && getSubArch() == Other.getSubArch() &&
          (getVendor() == Other.getVendor() || IgnoreVendor) &&
          getOS() == Other.getOS() &&
