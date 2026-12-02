@@ -3996,6 +3996,19 @@ bool X86AsmParser::validateInstruction(MCInst &Inst, const OperandVector &Ops) {
   const MCRegisterInfo *MRI = getContext().getRegisterInfo();
   unsigned Opcode = Inst.getOpcode();
   uint64_t TSFlags = MII.get(Opcode).TSFlags;
+  // The immediate offset is written before the selector in EA ptr16:16.
+  // Reject constants that would otherwise be silently truncated. GNU as
+  // also accepts signed 16-bit values written as 32-bit sign extensions.
+  // Symbolic offsets retain their normal R_386_16 relocation.
+  if (Opcode == X86::FARJMP16i && Ops.size() == 3) {
+    const auto &Offset = static_cast<const X86Operand &>(*Ops[2]);
+    if (const auto *CE = dyn_cast<MCConstantExpr>(Offset.getImm())) {
+      int64_t Value = CE->getValue();
+      if (!isInt<16>(Value) && !isUInt<16>(Value) &&
+          !(Value >= 0xffff8000LL && Value <= 0xffffffffLL))
+        return Error(Offset.getStartLoc(), "16-bit far jump offset out of range");
+    }
+  }
   if (isVFCMADDCPH(Opcode) || isVFCMADDCSH(Opcode) || isVFMADDCPH(Opcode) ||
       isVFMADDCSH(Opcode)) {
     MCRegister Dest = Inst.getOperand(0).getReg();
@@ -4367,6 +4380,15 @@ bool X86AsmParser::matchAndEmitATTInstruction(
     MCStreamer &Out, uint64_t &ErrorInfo, bool MatchingInlineAsm) {
   X86Operand &Op = static_cast<X86Operand &>(*Operands[0]);
   SMRange EmptyRange;
+  // GNU .code16gcc changes the default size of stack operations, not
+  // immediate far jumps. Select the 16-bit offset before the generic
+  // Code16GCC matcher switches to 32-bit mode. Keep explicit overrides.
+  if (Code16GCC && !ForcedDataPrefix && Op.getToken() == "ljmp" &&
+      Operands.size() == 3 &&
+      static_cast<X86Operand &>(*Operands[1]).isImm() &&
+      static_cast<X86Operand &>(*Operands[2]).isImm())
+    Op.setTokenValue("ljmpw");
+
   // In 16-bit mode, if data32 is specified, temporarily switch to 32-bit mode
   // when matching the instruction.
   if (ForcedDataPrefix == X86::Is32Bit)
