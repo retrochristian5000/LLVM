@@ -219,9 +219,18 @@ void AArch64Subtarget::initializeProperties(bool HasMinSize) {
   case AppleA16:
   case AppleA17:
   case AppleA18:
-  case AppleA18Pro:
   case AppleM4:
   case AppleM5:
+    PrefetchDistance = 280;
+    MinPrefetchStride = 2048;
+    MaxPrefetchIterationsAhead = 3;
+    break;
+  case AppleA18Pro:
+    // A18 Pro has 128-byte cache lines in both CPU clusters' L2 caches.
+    // Keep existing prefetch heuristics until native measurements justify
+    // changing them. This is a cache-cost estimate, not an ISA feature.
+    // https://jia.je/hardware/2025/05/21/apple-m4/#l2-cache
+    CacheLineSize = 128;
     PrefetchDistance = 280;
     MinPrefetchStride = 2048;
     MaxPrefetchIterationsAhead = 3;
