@@ -162,6 +162,11 @@ if(APPLE)
     # Explicit native ABI requests must reach the compiler probe even if
     # SDKSettings.plist omits arm64e or is unavailable.
     set(DARWIN_osx_BUILTIN_ALL_POSSIBLE_ARCHS ${CMAKE_OSX_ARCHITECTURES})
+    if(COMPILER_RT_DARWIN_ARM64E_COMPAT_BUILTINS AND
+       "arm64e" IN_LIST CMAKE_OSX_ARCHITECTURES)
+      list(APPEND DARWIN_osx_BUILTIN_ALL_POSSIBLE_ARCHS arm64)
+      list(REMOVE_DUPLICATES DARWIN_osx_BUILTIN_ALL_POSSIBLE_ARCHS)
+    endif()
     set(DARWIN_osx_CFLAGS ${DARWIN_osx_BUILTIN_MIN_VER_FLAG})
     if(DARWIN_osx_SYSROOT)
       list(APPEND DARWIN_osx_CFLAGS -isysroot "${DARWIN_osx_SYSROOT}")
