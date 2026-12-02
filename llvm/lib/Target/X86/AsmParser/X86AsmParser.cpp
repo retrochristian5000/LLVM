@@ -4765,6 +4765,17 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
   // instruction will already have been filled in correctly, since the failing
   // matches won't have modified it).
   if (NumSuccessfulMatches == 1) {
+    // Intel's unsuffixed RETF has the same mnemonic for both immediate
+    // operand-size forms. Select the return-frame width from the code mode,
+    // including the GCC stack convention and an explicit data32 override.
+    // The cleanup immediate remains 16 bits in either encoding.
+    if (Mnemonic == "retf" && !is64BitMode() &&
+        (Inst.getOpcode() == X86::LRETI16 ||
+         Inst.getOpcode() == X86::LRETI32)) {
+      Inst.setOpcode(is16BitMode() && !Code16GCC && !ForcedData32
+                         ? X86::LRETI16
+                         : X86::LRETI32);
+    }
     if (!MatchingInlineAsm && validateInstruction(Inst, Operands))
       return true;
     // Some instructions need post-processing to, for example, tweak which
