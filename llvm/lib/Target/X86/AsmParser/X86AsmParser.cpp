@@ -4631,7 +4631,11 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
     static const char *const PtrSizedInstrs[] = {"call", "jmp", "push", "pop"};
     for (const char *Instr : PtrSizedInstrs) {
       if (Mnemonic == Instr) {
-        UnsizedMemOp->Mem.Size = getPointerWidth();
+        // .code16gcc keeps GCC's 32-bit stack and near-call operand
+        // defaults, even though addresses and instruction encoding are
+        // in 16-bit mode. JMP is not a stack operation.
+        UnsizedMemOp->Mem.Size =
+            Code16GCC && Mnemonic != "jmp" ? 32 : getPointerWidth();
         break;
       }
     }
@@ -4649,14 +4653,12 @@ bool X86AsmParser::matchAndEmitIntelInstruction(
     if (X86Op->isImm()) {
       // If it's not a constant fall through and let remainder take care of it.
       const auto *CE = dyn_cast<MCConstantExpr>(X86Op->getImm());
-      unsigned Size = getPointerWidth();
+      unsigned Size = Code16GCC ? 32 : getPointerWidth();
       if (CE &&
           (isIntN(Size, CE->getValue()) || isUIntN(Size, CE->getValue()))) {
         SmallString<16> Tmp;
         Tmp += Base;
-        Tmp += (is64BitMode())
-                   ? "q"
-                   : (is32BitMode()) ? "l" : (is16BitMode()) ? "w" : " ";
+        Tmp += Size == 64 ? "q" : Size == 32 ? "l" : "w";
         Op.setTokenValue(Tmp);
         // Do match in ATT mode to allow explicit suffix usage.
         Match.push_back(MatchInstruction(Operands, Inst, ErrorInfo,
