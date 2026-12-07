@@ -373,9 +373,14 @@ private:
 
 std::string timeTraceScopeDeclName(StringRef FunName, const Decl *D) {
   if (llvm::timeTraceProfilerEnabled()) {
-    if (const NamedDecl *ND = dyn_cast<NamedDecl>(D))
-      return (FunName + " " + ND->getQualifiedNameAsString()).str();
-    return (FunName + " <anonymous> ").str();
+    std::string Name = FunName.str();
+    if (const NamedDecl *ND = dyn_cast<NamedDecl>(D)) {
+      Name += ' ';
+      Name += ND->getQualifiedNameAsString();
+    } else {
+      Name += " <anonymous> ";
+    }
+    return Name;
   }
   return "";
 }

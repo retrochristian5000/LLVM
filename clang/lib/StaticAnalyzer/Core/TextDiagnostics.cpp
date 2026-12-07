@@ -86,8 +86,11 @@ public:
                                     ? " [" + PD->getCheckerName() + "]"
                                     : "")
                                    .str();
-      reportPiece(WarnID, PD->getLocation().asLocation(),
-                  (PD->getShortDescription() + WarningMsg).str(),
+      // Concatenation with std::string can select the C++26 string_view
+      // overload instead of Twine. Materialize the description explicitly.
+      std::string Description = PD->getShortDescription().str();
+      Description += WarningMsg;
+      reportPiece(WarnID, PD->getLocation().asLocation(), Description,
                   PD->path.back()->getRanges(), PD->path.back()->getFixits());
 
       // First, add extra notes, even if paths should not be included.

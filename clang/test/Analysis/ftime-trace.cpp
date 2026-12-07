@@ -1,6 +1,8 @@
 // RUN: %clang_analyze_cc1 -analyzer-checker=core %s -ftime-trace=%t.raw.json -ftime-trace-granularity=0 -verify
 // RUN: %python -c 'import json, sys; print(json.dumps(json.load(sys.stdin), indent=4))' < %t.raw.json > %t.formatted.json
 // RUN: FileCheck --input-file=%t.formatted.json --check-prefix=CHECK %s
+// RUN: %clang --analyze -Xanalyzer -analyzer-checker=core -Xanalyzer -analyzer-output=text %s 2>&1 | FileCheck %s --check-prefix=TEXT
+// TEXT: warning: Division by zero [core.DivideZero]
 
 // The trace file is rather large, but it should contain at least the duration of the analysis of 'f':
 //
