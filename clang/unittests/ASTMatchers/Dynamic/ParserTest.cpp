@@ -575,6 +575,15 @@ TEST(ParserTest, CompletionNamedValues) {
   EXPECT_EQ("nameX", Comps[0].TypedText);
   EXPECT_EQ("String nameX", Comps[0].MatcherDecl);
 
+  // A long named value must retain the full key in the declaration,
+  // while the completion text contains only the untyped suffix.
+  NamedValues["longNamedValueForStringCompletion"] = std::string("x");
+  Code = "functionDecl(hasName(longNamed";
+  Comps = Parser::completeExpression(Code, Code.size(), nullptr, &NamedValues);
+  ASSERT_EQ(1u, Comps.size());
+  EXPECT_EQ("ValueForStringCompletion", Comps[0].TypedText);
+  EXPECT_EQ("String longNamedValueForStringCompletion", Comps[0].MatcherDecl);
+
   // Can complete if there are names in the expression.
   Code = "cxxMethodDecl(hasName(nameX), ";
   Comps = Parser::completeExpression(Code, Code.size(), nullptr, &NamedValues);

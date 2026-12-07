@@ -758,8 +758,10 @@ std::vector<MatcherCompletion> Parser::getNamedValueCompletions(
   for (const auto &Entry : *NamedValues) {
     unsigned Specificity;
     if (Entry.getValue().isConvertibleTo(AcceptedTypes, &Specificity)) {
-      std::string Decl =
-          (Entry.getValue().getTypeAsString() + " " + Entry.getKey()).str();
+      // Avoid C++26 std::string + string_view overload resolution.
+      std::string Decl = Entry.getValue().getTypeAsString();
+      Decl += ' ';
+      Decl += Entry.getKey();
       Result.emplace_back(Entry.getKey(), Decl, Specificity);
     }
   }
