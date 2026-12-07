@@ -298,8 +298,9 @@ void addTargetAndModeForProgramName(std::vector<std::string> &CommandLine,
     CommandLine.insert(++CommandLine.begin(), TargetMode.DriverMode);
   }
   if (ShouldAddTarget) {
-    CommandLine.insert(++CommandLine.begin(),
-                       (TargetOPT + TargetMode.TargetPrefix).str());
+    CommandLine.insert(
+        ++CommandLine.begin(),
+        (llvm::Twine(TargetOPT) + TargetMode.TargetPrefix).str());
   }
 }
 
