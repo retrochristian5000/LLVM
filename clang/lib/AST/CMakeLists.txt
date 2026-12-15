@@ -25,6 +25,7 @@ add_clang_library(clangAST
   ASTConcept.cpp
   ASTConsumer.cpp
   ASTContext.cpp
+  ASTContextObjCEncoding.cpp
   ASTDiagnostic.cpp
   ASTDumper.cpp
   ASTImporter.cpp
