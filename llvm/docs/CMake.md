@@ -211,6 +211,14 @@ commonly used variables that control features of LLVM and enabled subprojects.
     **Release**. Using the **Release** build type with {ref}`LLVM_ENABLE_PDB
     <llvm_enable_pdb>` set may be a better option.
 
+LLVM's build-tree include directories put generated configuration and
+TableGen headers before source headers. Prefer the current build's
+`LLVM_DIR` when configuring downstream projects, rather than mixing
+headers from an installed LLVM with the current source tree.
+When building with libffi support, the selected libffi header and library
+must compile and link together. The header-layout and libedit header
+checks are repeated on reconfiguration.
+
 **LLVM_CODEGEN_OPTIMIZE_SIZE**:BOOL
 
 :   Build the central `LLVMCodeGen` host library with size optimization

@@ -27,7 +27,7 @@ if(LibEdit_LIBRARIES AND LibEdit_INCLUDE_DIRS AND
    EXISTS "${LibEdit_INCLUDE_DIRS}/histedit.h")
   include(CMakePushCheckState)
   cmake_push_check_state()
-  list(APPEND CMAKE_REQUIRED_INCLUDES ${LibEdit_INCLUDE_DIRS})
+  list(PREPEND CMAKE_REQUIRED_INCLUDES "${LibEdit_INCLUDE_DIRS}")
   list(APPEND CMAKE_REQUIRED_LIBRARIES ${LibEdit_LIBRARIES})
   check_include_file(histedit.h HAVE_HISTEDIT_H)
   cmake_pop_check_state()
@@ -58,6 +58,7 @@ find_package_handle_standard_args(LibEdit
                                   REQUIRED_VARS
                                     LibEdit_INCLUDE_DIRS
                                     LibEdit_LIBRARIES
+                                    HAVE_HISTEDIT_H
                                   VERSION_VAR
                                     LibEdit_VERSION_STRING)
 mark_as_advanced(LibEdit_INCLUDE_DIRS LibEdit_LIBRARIES)

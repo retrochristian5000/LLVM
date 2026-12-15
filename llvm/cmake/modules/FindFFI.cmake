@@ -56,7 +56,7 @@ if(FFI_LIBRARIES AND (NOT FFI_REQUIRE_INCLUDE OR FFI_HEADER))
   cmake_push_check_state()
   list(APPEND CMAKE_REQUIRED_LIBRARIES ${FFI_LIBRARIES})
   if(FFI_REQUIRE_INCLUDE)
-    list(APPEND CMAKE_REQUIRED_INCLUDES "${FFI_INCLUDE_DIRS}")
+    list(PREPEND CMAKE_REQUIRED_INCLUDES "${FFI_INCLUDE_DIRS}")
     # Verify the real declarations and ABI types, not a hand-written prototype.
     set(HAVE_FFI_CALL_SRC "
       #include <${FFI_HEADER}>
