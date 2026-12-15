@@ -150,6 +150,24 @@ if(LLVM_MACOS_HOST_SDK_RESOLVE)
       "Selected macOS SDK lacks TargetConditionals.h: expected file "
       "${_llvm_macos_sdk_header}")
   endif()
+  # Apple supplies this file; do not generate or copy a replacement. Hash
+  # its contents because an SDK can be replaced at the same absolute path.
+  file(SHA256 "${_llvm_macos_sdk_header}" _llvm_macos_sdk_header_sha256)
+  if(DEFINED LLVM_MACOS_HOST_EXPECTED_TARGETCONDITIONALS_SHA256 AND
+     NOT LLVM_MACOS_HOST_EXPECTED_TARGETCONDITIONALS_SHA256 STREQUAL
+         _llvm_macos_sdk_header_sha256)
+    message(FATAL_ERROR
+      "TargetConditionals.h changed since native LLVM bootstrap validation; "
+      "rerun the bootstrap with the current SDK: ${_llvm_macos_sdk_header}")
+  endif()
+  set(LLVM_MACOS_HOST_TARGETCONDITIONALS_SHA256
+      "${_llvm_macos_sdk_header_sha256}" CACHE INTERNAL
+      "Content fingerprint of the selected macOS platform header" FORCE)
+  if(NOT CMAKE_SCRIPT_MODE_FILE)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+                 "${_llvm_macos_sdk_header}")
+  endif()
+  unset(_llvm_macos_sdk_header_sha256)
   unset(_llvm_macos_sdk_header)
 
   # A real, canonical absolute SDK path must be in the cache *before*
@@ -182,6 +200,14 @@ if(LLVM_MACOS_HOST_SDK_RESOLVE AND
   message(FATAL_ERROR
     "CMake changed LLVM's selected native macOS SDK after compiler setup: "
     "requested=${LLVM_MACOS_HOST_RESOLVED_SDK}, effective=${CMAKE_OSX_SYSROOT}")
+endif()
+
+# Make a changed SDK header fingerprint part of the compile command, so
+# Ninja and compiler caches cannot reuse native objects or PCHs merely
+# because the SDK path and file timestamps stayed the same.
+if(LLVM_MACOS_HOST_SDK_RESOLVE)
+  add_compile_definitions(
+    "$<$<COMPILE_LANGUAGE:C,CXX,OBJC,OBJCXX>:LLVM_WHP_TARGETCONDITIONALS_SHA256=whp_${LLVM_MACOS_HOST_TARGETCONDITIONALS_SHA256}>")
 endif()
 
 # A native macOS LLVM bootstrap must use macOS SDK declarations, not headers

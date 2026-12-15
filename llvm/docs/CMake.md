@@ -304,8 +304,14 @@ opt-viewer Python imports are rechecked only when opt-viewer is enabled.
     SDKROOT for that lookup only. For include failures, compare the expected
     SDK header path with the compiler's `-E -v -H` include trace. Clang's
     resource directory is not the source of this Apple system header.
-    The
-    compile-time C/C++ checks also verify that the chosen SDK actually
+    The selected header's SHA-256 is included in native C/C++ and Objective-C
+    compile definitions, so replacing it in place changes object and PCH
+    build commands. A managed bootstrap can supply
+    `LLVM_MACOS_HOST_EXPECTED_TARGETCONDITIONALS_SHA256` to reject a change
+    between SDK admission and configuration. This fingerprints one critical
+    header, not the entire SDK; separate runtime projects are not covered
+    by this compile definition.
+    The compile-time C/C++ checks also verify that the chosen SDK actually
     supplies native macOS headers and that the compiler independently targets
     macOS. The checks reject contradictory iOS-family, Catalyst, simulator,
     DriverKit, watchOS, tvOS and visionOS header flags. This prevents fallback to an
