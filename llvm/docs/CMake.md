@@ -301,7 +301,9 @@ opt-viewer Python imports are rechecked only when opt-viewer is enabled.
     `CMAKE_OSX_SYSROOT` cache and the child-process `SDKROOT` environment.
     The SDK must contain `usr/include/TargetConditionals.h`, and the
     compile-time C/C++ checks also verify that the chosen SDK actually
-    supplies native macOS headers. This prevents accidental fallback to an
+    supplies native macOS headers and that the compiler independently targets
+    macOS. The checks reject contradictory iOS-family, Catalyst, simulator,
+    DriverKit, watchOS, tvOS and visionOS header flags. This prevents fallback to an
     unrelated Apple SDK or compiler default.
 
     This switch is intentionally **off** for ordinary target-platform CMake

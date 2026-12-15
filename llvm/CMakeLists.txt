@@ -191,9 +191,15 @@ if(CMAKE_HOST_APPLE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND
   # can be consumed while passing a source string through CMake's check macros,
   # leaving an invalid #if expression in the compiler's temporary source.
   set(_llvm_macos_sdk_check [[
+#if !defined(__APPLE__) || !defined(__MACH__) || !defined(__ENVIRONMENT_MAC_OS_X_VERSION_MIN_REQUIRED__)
+#error Native LLVM host tools require a macOS compiler target
+#endif
 #include <TargetConditionals.h>
 #if !defined(TARGET_OS_OSX) || !TARGET_OS_OSX
 #error Native LLVM host tools require macOS SDK headers
+#endif
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+#error Native LLVM host tools must not use iOS-family SDK headers
 #endif
 #if defined(TARGET_OS_IOS) && TARGET_OS_IOS
 #error Native LLVM host tools must not use iOS SDK headers
@@ -203,6 +209,18 @@ if(CMAKE_HOST_APPLE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND
 #endif
 #if defined(TARGET_OS_SIMULATOR) && TARGET_OS_SIMULATOR
 #error Native LLVM host tools must not use simulator SDK headers
+#endif
+#if defined(TARGET_OS_DRIVERKIT) && TARGET_OS_DRIVERKIT
+#error Native LLVM host tools must not use DriverKit SDK headers
+#endif
+#if defined(TARGET_OS_WATCH) && TARGET_OS_WATCH
+#error Native LLVM host tools must not use watchOS SDK headers
+#endif
+#if defined(TARGET_OS_TV) && TARGET_OS_TV
+#error Native LLVM host tools must not use tvOS SDK headers
+#endif
+#if defined(TARGET_OS_VISION) && TARGET_OS_VISION
+#error Native LLVM host tools must not use visionOS SDK headers
 #endif
 int main(void) { return 0; }
 ]])
