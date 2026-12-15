@@ -26,26 +26,50 @@
 find_package(PkgConfig QUIET)
 pkg_check_modules(PC_LIBFFI QUIET libffi)
 
-find_path(FFI_INCLUDE_DIRS ffi.h PATHS ${FFI_INCLUDE_DIR} ${PC_LIBFFI_INCLUDE_DIRS})
-if( EXISTS "${FFI_INCLUDE_DIRS}/ffi.h" )
+# Re-evaluate the header layout on every configure. A cached result for
+# ffi.h must not mask ffi/ffi.h when the SDK or provider changes.
+foreach(var FFI_HEADER HAVE_FFI_H HAVE_FFI_FFI_H HAVE_FFI_CALL)
+  unset(${var} CACHE)
+  unset(${var})
+endforeach()
+if(FFI_INCLUDE_DIRS AND
+   NOT EXISTS "${FFI_INCLUDE_DIRS}/ffi.h" AND
+   NOT EXISTS "${FFI_INCLUDE_DIRS}/ffi/ffi.h")
+  unset(FFI_INCLUDE_DIRS CACHE)
+  unset(FFI_INCLUDE_DIRS)
+endif()
+find_path(FFI_INCLUDE_DIRS NAMES ffi.h ffi/ffi.h
+  HINTS ${FFI_INCLUDE_DIR} ${PC_LIBFFI_INCLUDE_DIRS})
+if(EXISTS "${FFI_INCLUDE_DIRS}/ffi.h")
   set(FFI_HEADER ffi.h CACHE INTERNAL "")
   set(HAVE_FFI_H 1 CACHE INTERNAL "")
-else()
-  find_path(FFI_INCLUDE_DIRS ffi/ffi.h PATHS ${FFI_INCLUDE_DIR})
-  if( EXISTS "${FFI_INCLUDE_DIRS}/ffi/ffi.h" )
-    set(FFI_HEADER ffi/ffi.h CACHE INTERNAL "")
-    set(HAVE_FFI_FFI_H 1 CACHE INTERNAL "")
-  endif()
+elseif(EXISTS "${FFI_INCLUDE_DIRS}/ffi/ffi.h")
+  set(FFI_HEADER ffi/ffi.h CACHE INTERNAL "")
+  set(HAVE_FFI_FFI_H 1 CACHE INTERNAL "")
 endif()
 
 find_library(FFI_LIBRARIES NAMES ffi PATHS ${FFI_LIBRARY_DIR} ${PC_LIBFFI_LIBRARY_DIRS})
 find_library(FFI_STATIC_LIBRARIES NAMES libffi.a PATHS ${FFI_LIBRARY_DIR} ${PC_LIBFFI_LIBRARY_DIRS})
 
-if(FFI_LIBRARIES)
+if(FFI_LIBRARIES AND (NOT FFI_REQUIRE_INCLUDE OR FFI_HEADER))
   include(CMakePushCheckState)
   cmake_push_check_state()
   list(APPEND CMAKE_REQUIRED_LIBRARIES ${FFI_LIBRARIES})
-  set(HAVE_FFI_CALL_SRC [=[
+  if(FFI_REQUIRE_INCLUDE)
+    list(APPEND CMAKE_REQUIRED_INCLUDES "${FFI_INCLUDE_DIRS}")
+    # Verify the real declarations and ABI types, not a hand-written prototype.
+    set(HAVE_FFI_CALL_SRC "
+      #include <${FFI_HEADER}>
+      int main(void) {
+        ffi_cif cif;
+        if (ffi_prep_cif(&cif, FFI_DEFAULT_ABI, 0, &ffi_type_void, 0) != FFI_OK)
+          return 1;
+        ffi_call(&cif, 0, 0, 0);
+        return 0;
+      }")
+  else()
+    # Installed LLVM consumers may only need the library, not its headers.
+    set(HAVE_FFI_CALL_SRC [=[
     #ifdef __cplusplus
     extern "C" {
     #endif
@@ -57,6 +81,7 @@ if(FFI_LIBRARIES)
     #endif
     int main(void) { ffi_call(0, 0, 0, 0); }
     ]=])
+  endif()
   if(DEFINED CMAKE_C_COMPILER)
     include(CheckCSourceCompiles)
     check_c_source_compiles("${HAVE_FFI_CALL_SRC}" HAVE_FFI_CALL)
