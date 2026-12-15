@@ -22,7 +22,10 @@ if (DEFINED LLVM_HAVE_TF_AOT OR LLVM_HAVE_TFLITE)
   endif()
 endif()
 
+include(LLVMCodeGenSize)
+
 add_llvm_component_library(LLVMCodeGen
+  ${LLVM_CODEGEN_SIZE_PCH_ARG}
   AggressiveAntiDepBreaker.cpp
   AllocationOrder.cpp
   Analysis.cpp
@@ -294,6 +297,8 @@ add_llvm_component_library(LLVMCodeGen
   TargetParser
   TransformUtils
   )
+
+llvm_codegen_apply_size_options()
 
 add_subdirectory(SelectionDAG)
 add_subdirectory(AsmPrinter)

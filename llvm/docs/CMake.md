@@ -211,6 +211,15 @@ commonly used variables that control features of LLVM and enabled subprojects.
     **Release**. Using the **Release** build type with {ref}`LLVM_ENABLE_PDB
     <llvm_enable_pdb>` set may be a better option.
 
+**LLVM_CODEGEN_OPTIMIZE_SIZE**:BOOL
+
+:   Build the central `LLVMCodeGen` host library with size optimization
+    (`-Os`, or `/O1` for MSVC-compatible compilers) in Release and
+    RelWithDebInfo configurations. OFF by default. This does not change the
+    enabled backends, passes, or optimization level of code produced by LLVM.
+    CodeGen's PCH is not reused by other components when enabled. Measure
+    compiler throughput and archive size before adopting the option.
+
 **CMAKE_INSTALL_PREFIX**:PATH
 
 :   Path where LLVM will be installed when the "install" target is built.
