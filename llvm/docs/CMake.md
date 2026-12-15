@@ -299,7 +299,12 @@ opt-viewer Python imports are rechecked only when opt-viewer is enabled.
     resolved through `xcrun`; other requests must be absolute SDK paths.
     The selected SDK is canonicalized and written to both the
     `CMAKE_OSX_SYSROOT` cache and the child-process `SDKROOT` environment.
-    The SDK must contain `usr/include/TargetConditionals.h`, and the
+    The SDK must contain `usr/include/TargetConditionals.h` as a file, not a
+    directory. SDK discovery bypasses the xcrun cache and clears inherited
+    SDKROOT for that lookup only. For include failures, compare the expected
+    SDK header path with the compiler's `-E -v -H` include trace. Clang's
+    resource directory is not the source of this Apple system header.
+    The
     compile-time C/C++ checks also verify that the chosen SDK actually
     supplies native macOS headers and that the compiler independently targets
     macOS. The checks reject contradictory iOS-family, Catalyst, simulator,

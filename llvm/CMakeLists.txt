@@ -110,7 +110,8 @@ if(LLVM_MACOS_HOST_SDK_RESOLVE)
 
   if(_llvm_macos_sdk_request STREQUAL "macosx")
     execute_process(
-      COMMAND xcrun --sdk macosx --show-sdk-path
+      COMMAND "${CMAKE_COMMAND}" -E env --unset=SDKROOT xcrun_nocache=1
+              xcrun --sdk macosx --show-sdk-path
       RESULT_VARIABLE _llvm_macos_sdk_status
       OUTPUT_VARIABLE _llvm_macos_sdk_path
       ERROR_VARIABLE _llvm_macos_sdk_error
@@ -138,10 +139,18 @@ if(LLVM_MACOS_HOST_SDK_RESOLVE)
     message(FATAL_ERROR
       "Native macOS LLVM requires MacOSX.sdk, not ${_llvm_macos_sdk_path}")
   endif()
-  if(NOT EXISTS "${_llvm_macos_sdk_path}/usr/include/TargetConditionals.h")
+  set(_llvm_macos_sdk_header "${_llvm_macos_sdk_path}/usr/include/TargetConditionals.h")
+  if(NOT IS_DIRECTORY "${_llvm_macos_sdk_path}/usr/include")
     message(FATAL_ERROR
-      "Selected macOS SDK lacks TargetConditionals.h: ${_llvm_macos_sdk_path}")
+      "Selected macOS SDK lacks TargetConditionals.h: missing include directory "
+      "${_llvm_macos_sdk_path}/usr/include")
+  elseif(NOT EXISTS "${_llvm_macos_sdk_header}" OR
+         IS_DIRECTORY "${_llvm_macos_sdk_header}")
+    message(FATAL_ERROR
+      "Selected macOS SDK lacks TargetConditionals.h: expected file "
+      "${_llvm_macos_sdk_header}")
   endif()
+  unset(_llvm_macos_sdk_header)
 
   # A real, canonical absolute SDK path must be in the cache *before*
   # project() selects compiler flags and Apple framework/library search paths.
@@ -290,7 +299,9 @@ static_assert(sizeof(std::unique_ptr<int>) > 0,
     message(FATAL_ERROR
       "Native macOS LLVM C SDK compile check failed. Verify the C compiler "
       "and SDKROOT/CMAKE_OSX_SYSROOT; iOS, Catalyst and simulator headers "
-      "cannot build macOS host tools. Inspect CMakeConfigureLog.yaml.")
+      "cannot build macOS host tools. Expected header: "
+      "${CMAKE_OSX_SYSROOT}/usr/include/TargetConditionals.h. "
+      "Inspect CMakeConfigureLog.yaml and the compiler's -E -v -H include trace.")
   endif()
   if(NOT LLVM_MACOS_HOST_CXX_SDK_HEADERS_OK)
     message(FATAL_ERROR
