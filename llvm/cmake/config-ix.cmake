@@ -769,19 +769,18 @@ function(find_python_module module)
   string(REPLACE "." "_" module_name ${module})
   string(TOUPPER ${module_name} module_upper)
   set(FOUND_VAR PY_${module_upper}_FOUND)
-  if (DEFINED ${FOUND_VAR})
-    return()
-  endif()
-
+  # Packages can change without changing the interpreter path.
   execute_process(COMMAND "${Python3_EXECUTABLE}" "-c" "import ${module}"
     RESULT_VARIABLE status
     ERROR_QUIET)
 
-  if(status)
-    set(${FOUND_VAR} OFF CACHE BOOL "Failed to find python module '${module}'")
+  if(NOT "${status}" STREQUAL "0")
+    set(${FOUND_VAR} OFF CACHE BOOL "Failed to find python module '${module}'" FORCE)
+    set(${FOUND_VAR} OFF PARENT_SCOPE)
     message(STATUS "Could NOT find Python module ${module}")
   else()
-  set(${FOUND_VAR} ON CACHE BOOL "Found python module '${module}'")
+    set(${FOUND_VAR} ON CACHE BOOL "Found python module '${module}'" FORCE)
+    set(${FOUND_VAR} ON PARENT_SCOPE)
     message(STATUS "Found Python module ${module}")
   endif()
 endfunction()

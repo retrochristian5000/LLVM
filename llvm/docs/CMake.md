@@ -219,6 +219,12 @@ When building with libffi support, the selected libffi header and library
 must compile and link together. The header-layout and libedit header
 checks are repeated on reconfiguration.
 
+Native atomic capability probes are cached against the compiler, SDK,
+architecture and compile/link settings. When these inputs change, the
+atomic checks are repeated without discarding the build directory or other
+CMake cache entries. Cross builds retain their preseeded checks. Optional
+opt-viewer Python imports are rechecked only when opt-viewer is enabled.
+
 **LLVM_WHP_LEAN_TOOLS**:BOOL
 
 :   Omit the standalone llvm-stress, llvm-reduce, opt-viewer, clang-diff
