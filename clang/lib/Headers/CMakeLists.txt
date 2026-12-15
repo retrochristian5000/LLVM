@@ -627,7 +627,9 @@ add_header_target("spirv-resource-headers" ${spirv_files})
 add_header_target("opencl-resource-headers" ${opencl_files})
 add_header_target("llvm-libc-resource-headers" ${llvm_libc_wrapper_files})
 add_header_target("openmp-resource-headers" ${openmp_wrapper_files})
-add_header_target("llvm-offload-resource-headers" ${llvm_libc_wrapper_files})
+add_header_target("llvm-offload-resource-headers" ${llvm_offload_wrapper_files})
+# The OpenMP install component also installs the offload wrappers.
+add_dependencies(openmp-resource-headers llvm-offload-resource-headers)
 add_header_target("windows-resource-headers" ${windows_only_files})
 add_header_target("utility-resource-headers" ${utility_files})
 
@@ -639,9 +641,18 @@ set_property(GLOBAL APPEND PROPERTY CLANG_EXPORTS clang-resource-headers)
 
 #############################################################
 # Install rules for the catch-all clang-resource-headers target
+# Keep nested generated headers beside their source headers. Installing
+# every generated file at the resource root breaks relative includes.
+set(root_generated_files ${generated_files})
+list(REMOVE_ITEM root_generated_files ${hlsl_generated_files})
 install(
-  FILES ${files} ${generated_files}
+  FILES ${files} ${root_generated_files} ${hlsl_h}
   DESTINATION ${header_install_dir}
+  COMPONENT clang-resource-headers)
+
+install(
+  FILES ${hlsl_subdir_files} ${hlsl_generated_files}
+  DESTINATION ${header_install_dir}/hlsl
   COMPONENT clang-resource-headers)
 
 install(
