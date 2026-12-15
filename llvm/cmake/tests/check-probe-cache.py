@@ -67,11 +67,11 @@ if(NOT UNRELATED_CACHE STREQUAL "keep")
 endif()
 """, encoding="utf-8")
 
-    def configure(flags, expected, build="build", extra=()):
+    def configure(flags, expected, build="build", extra=(), env=None):
         directory = root / build
         run("cmake", "-S", str(source), "-B", str(directory),
             f"-DATOMIC_MODULE={args.atomic.resolve()}",
-            f"-DCMAKE_CXX_FLAGS={flags}", f"-DEXPECT_LIB={expected}", *extra)
+            f"-DCMAKE_CXX_FLAGS={flags}", f"-DEXPECT_LIB={expected}", *extra, env=env)
         log = directory / "probes"
         return log.read_text(encoding="utf-8").splitlines() if log.exists() else []
 
@@ -83,7 +83,10 @@ endif()
     assert configure("native", "") == second
     third = configure("need64", "-latomic")
     assert "HAVE_CXX_ATOMICS64_WITH_LIB" in third[len(second):]
-    assert configure("native", "") != third
+    fourth = configure("native", "")
+    assert len(fourth) > len(third)
+    sdk_env = dict(os.environ, MACOS_SDK_BUILD_VERSION="whp-cache-fixture")
+    assert len(configure("native", "", env=sdk_env)) > len(fourth)
     cross = configure("native", "", "cross", (
         "-DFIXTURE_CROSS=ON",
         "-DHAVE_CXX_ATOMICS_WITHOUT_LIB:INTERNAL=1",
