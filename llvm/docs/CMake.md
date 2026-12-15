@@ -219,6 +219,15 @@ When building with libffi support, the selected libffi header and library
 must compile and link together. The header-layout and libedit header
 checks are repeated on reconfiguration.
 
+**LLVM_WHP_LEAN_TOOLS**:BOOL
+
+:   Omit the standalone llvm-stress, llvm-reduce, opt-viewer, clang-diff
+    and clang-import-test utilities. OFF by default; requires LLVM and
+    Clang tests to be disabled. This does not disable compiler passes,
+    target backends, TableGen, linkers, runtime libraries or the profiler
+    tools. Turning the option OFF restores the original tool selections.
+    Python package probes for opt-viewer are skipped when that tool is off.
+
 **LLVM_CODEGEN_OPTIMIZE_SIZE**:BOOL
 
 :   Build the central `LLVMCodeGen` host library with size optimization

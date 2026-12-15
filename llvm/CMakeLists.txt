@@ -1286,6 +1286,7 @@ find_package(Python3 ${LLVM_MINIMUM_PYTHON_VERSION} REQUIRED
 # All options referred to from HandleLLVMOptions have to be specified
 # BEFORE this include, otherwise options will not be correctly set on
 # first cmake run
+include(WHPLeanTools)
 include(config-ix)
 
 # By default, we target the host, but this can be overridden at CMake
