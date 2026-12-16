@@ -549,6 +549,15 @@ function(add_compiler_rt_test test_suite test_name arch)
   # when linking, not the compiler. Here, we hack it to use the compiler
   # because we want to use -fsanitize flags.
 
+  # A target-file expression in COMMAND orders the initial build, but does
+  # not make the test executable stale when the in-tree C++ library changes.
+  foreach(lib IN LISTS SANITIZER_TEST_CXX_LIBRARIES)
+    string(FIND "${lib}" "$<TARGET_LINKER_FILE:" linker_file_pos)
+    if(lib IN_LIST TEST_LINK_FLAGS AND linker_file_pos EQUAL 0)
+      list(APPEND TEST_DEPS "${lib}")
+    endif()
+  endforeach()
+
   # Only add CMAKE_EXE_LINKER_FLAGS when in a standalone build.
   # Or else CMAKE_EXE_LINKER_FLAGS contains flags for build compiler of Clang/llvm.
   # This might not be the same as what the COMPILER_RT_TEST_COMPILER supports.
