@@ -83,6 +83,18 @@ static int reportError(const char *ProgName, Twine Msg) {
   return 1;
 }
 
+// Quote spaces so Make-style depfile readers preserve each path as one token.
+static void printDepfilePath(raw_ostream &OS, StringRef Path) {
+  for (size_t I = 0, E = Path.size(); I != E; ++I) {
+    if (Path[I] == ' ') {
+      OS << '\\';
+      for (size_t J = I; J > 0 && Path[J - 1] == '\\'; --J)
+        OS << '\\';
+    }
+    OS << Path[I];
+  }
+}
+
 /// Create a dependency file for `-d` option.
 ///
 /// This functionality is really only for the benefit of the build system.
@@ -96,7 +108,8 @@ static int createDependencyFile(const TGParser &Parser, const char *argv0) {
   if (EC)
     return reportError(argv0, "error opening " + DependFilename + ":" +
                                   EC.message() + "\n");
-  DepOut.os() << OutputFilename << ":";
+  printDepfilePath(DepOut.os(), OutputFilename);
+  DepOut.os() << ':';
 
   // Emit the primary input file as a dependency. This matches C compilers like
   // Clang and GCC. Without it, a .td file with no `include` directives would
@@ -104,11 +117,14 @@ static int createDependencyFile(const TGParser &Parser, const char *argv0) {
   // `cmake_transform_depfile` then collapses that to a 0-byte file, which Ninja
   // treats as a missing depfile and re-runs the rule on every incremental
   // build.
-  if (InputFilename != "-")
-    DepOut.os() << ' ' << InputFilename;
+  if (InputFilename != "-") {
+    DepOut.os() << ' ';
+    printDepfilePath(DepOut.os(), InputFilename);
+  }
 
   for (const auto &Dep : Parser.getDependencies()) {
-    DepOut.os() << ' ' << Dep;
+    DepOut.os() << ' ';
+    printDepfilePath(DepOut.os(), Dep);
   }
   DepOut.os() << "\n";
   DepOut.keep();
