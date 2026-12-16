@@ -3,6 +3,33 @@ include(BuiltinTests)
 
 set(CMAKE_LIPO "lipo" CACHE PATH "path to the lipo tool")
 
+# Native host runtime builds already receive the validated parent SDK.
+# Resolve it again on each configure instead of trusting an ExternalProject
+# cache left by an earlier Xcode installation. Cross targets keep their
+# independent SDK lookup and explicit overrides.
+function(compiler_rt_native_macos_sdk output sdk_name)
+  set(${output} "" PARENT_SCOPE)
+  if(NOT sdk_name STREQUAL "macosx" OR
+     NOT COMPILER_RT_DARWIN_NATIVE_ARCH_ONLY OR NOT CMAKE_HOST_APPLE OR
+     NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin" OR CMAKE_CROSSCOMPILING)
+    return()
+  endif()
+  if(NOT IS_ABSOLUTE "${CMAKE_OSX_SYSROOT}" OR
+     NOT IS_DIRECTORY "${CMAKE_OSX_SYSROOT}")
+    message(FATAL_ERROR
+      "Native compiler-rt requires an existing absolute CMAKE_OSX_SYSROOT: "
+      "${CMAKE_OSX_SYSROOT}; rerun the parent LLVM bootstrap with the current SDK")
+  endif()
+  file(REAL_PATH "${CMAKE_OSX_SYSROOT}" native_sdk)
+  get_filename_component(sdk_basename "${native_sdk}" NAME)
+  if(NOT sdk_basename MATCHES "^MacOSX.*[.]sdk$" OR
+     NOT EXISTS "${native_sdk}/usr/include/TargetConditionals.h" OR
+     IS_DIRECTORY "${native_sdk}/usr/include/TargetConditionals.h")
+    message(FATAL_ERROR "Invalid native compiler-rt macOS SDK: ${native_sdk}")
+  endif()
+  set(${output} "${native_sdk}" PARENT_SCOPE)
+endfunction()
+
 # On OS X SDKs can be installed anywhere on the base system and xcode-select can
 # set the default Xcode to use. This function finds the SDKs that are present in
 # the current Xcode.
@@ -10,10 +37,26 @@ function(find_darwin_sdk_dir var sdk_name)
   set(DARWIN_${sdk_name}_CACHED_SYSROOT "" CACHE STRING "Darwin SDK path for SDK ${sdk_name}.")
   set(DARWIN_PREFER_PUBLIC_SDK OFF CACHE BOOL "Prefer Darwin public SDK, even when an internal SDK is present.")
 
+  compiler_rt_native_macos_sdk(native_sdk "${sdk_name}")
+  if(native_sdk)
+    if(NOT "${DARWIN_${sdk_name}_CACHED_SYSROOT}" STREQUAL "${native_sdk}")
+      message(STATUS "Refreshing compiler-rt native SDK cache: ${native_sdk}")
+    endif()
+    set(DARWIN_${sdk_name}_CACHED_SYSROOT "${native_sdk}" CACHE STRING
+        "Darwin SDK path for SDK ${sdk_name}." FORCE)
+    set(${var} "${native_sdk}" PARENT_SCOPE)
+    return()
+  endif()
   if(DARWIN_${sdk_name}_CACHED_SYSROOT)
+    if(NOT IS_DIRECTORY "${DARWIN_${sdk_name}_CACHED_SYSROOT}")
+      message(FATAL_ERROR
+        "Cached Darwin SDK no longer exists: ${DARWIN_${sdk_name}_CACHED_SYSROOT}; "
+        "unset DARWIN_${sdk_name}_CACHED_SYSROOT or select an installed SDK")
+    endif()
     set(${var} ${DARWIN_${sdk_name}_CACHED_SYSROOT} PARENT_SCOPE)
     return()
   endif()
+  set(result_process 1)
   if(NOT DARWIN_PREFER_PUBLIC_SDK)
     # Let's first try the internal SDK, otherwise use the public SDK.
     execute_process(
@@ -48,8 +91,21 @@ function(find_darwin_sdk_version var sdk_name)
     set(${var} "${DARWIN_${sdk_name}_OVERRIDE_SDK_VERSION}" PARENT_SCOPE)
     return()
   endif()
+  compiler_rt_native_macos_sdk(native_sdk "${sdk_name}")
   set(result_process 1)
-  if(NOT DARWIN_PREFER_PUBLIC_SDK)
+  if(native_sdk)
+    execute_process(
+      COMMAND "${CMAKE_COMMAND}" -E env --unset=SDKROOT xcrun_nocache=1
+              xcrun --sdk "${native_sdk}" --show-sdk-version
+      RESULT_VARIABLE result_process
+      OUTPUT_VARIABLE var_internal
+      OUTPUT_STRIP_TRAILING_WHITESPACE
+      ERROR_FILE /dev/null
+    )
+    if(NOT result_process STREQUAL "0")
+      message(FATAL_ERROR "Cannot read selected native compiler-rt SDK version: ${native_sdk}")
+    endif()
+  elseif(NOT DARWIN_PREFER_PUBLIC_SDK)
     # Let's first try the internal SDK, otherwise use the public SDK.
     execute_process(
       COMMAND xcrun --sdk ${sdk_name}.internal --show-sdk-version
@@ -59,7 +115,7 @@ function(find_darwin_sdk_version var sdk_name)
       ERROR_FILE /dev/null
     )
   endif()
-  if((NOT ${result_process} EQUAL 0) OR "" STREQUAL "${var_internal}")
+  if(NOT native_sdk AND ((NOT ${result_process} EQUAL 0) OR "" STREQUAL "${var_internal}"))
     execute_process(
       COMMAND xcrun --sdk ${sdk_name} --show-sdk-version
       RESULT_VARIABLE result_process
