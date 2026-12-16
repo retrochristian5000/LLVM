@@ -380,8 +380,14 @@ function(llvm_check_optional_driver_flag language flag result)
   if(flag MATCHES "^-Wno-([A-Za-z0-9_-]+)$")
     set(probe_flag "-W${CMAKE_MATCH_1}")
   endif()
+  string(TOUPPER "${CMAKE_TRY_COMPILE_CONFIGURATION}" try_config)
   foreach(variable CMAKE_${language}_FLAGS
                    CMAKE_${language}_FLAGS_${uppercase_CMAKE_BUILD_TYPE}
+                   CMAKE_${language}_FLAGS_${try_config}
+                   CMAKE_${language}_FLAGS_DEBUG
+                   CMAKE_${language}_FLAGS_RELEASE
+                   CMAKE_${language}_FLAGS_RELWITHDEBINFO
+                   CMAKE_${language}_FLAGS_MINSIZEREL
                    CMAKE_REQUIRED_FLAGS)
     # Do not change the caller's production flags.
     while("${${variable}}" MATCHES "(^|[ \t])-w([ \t]|$)")
@@ -389,6 +395,10 @@ function(llvm_check_optional_driver_flag language flag result)
     endwhile()
   endforeach()
   set(identity "${probe_flag}|${CMAKE_${language}_COMPILER}|${CMAKE_${language}_COMPILER_ID}|${CMAKE_${language}_COMPILER_VERSION}|${CMAKE_${language}_COMPILER_TARGET}|${CMAKE_${language}_COMPILER_ARG1}|${CMAKE_${language}_FLAGS}|${CMAKE_${language}_FLAGS_${uppercase_CMAKE_BUILD_TYPE}}|${CMAKE_REQUIRED_FLAGS}|${CMAKE_OSX_SYSROOT}|${CMAKE_OSX_ARCHITECTURES}|${CMAKE_OSX_DEPLOYMENT_TARGET}|${CMAKE_SYSROOT}|${CMAKE_SYSTEM_NAME}|${CMAKE_SYSTEM_VERSION}|${CMAKE_TRY_COMPILE_CONFIGURATION}|${CMAKE_TRY_COMPILE_TARGET_TYPE}|$ENV{DEVELOPER_DIR}|$ENV{WHP_PINNED_MACOS_SDK_BUILD_VERSION}")
+  string(APPEND identity
+    "|${CMAKE_${language}_FLAGS_${try_config}}|${CMAKE_${language}_FLAGS_DEBUG}"
+    "|${CMAKE_${language}_FLAGS_RELEASE}|${CMAKE_${language}_FLAGS_RELWITHDEBINFO}"
+    "|${CMAKE_${language}_FLAGS_MINSIZEREL}")
   foreach(metadata SDKSettings.json SDKSettings.plist usr/include/TargetConditionals.h)
     if(CMAKE_OSX_SYSROOT AND EXISTS "${CMAKE_OSX_SYSROOT}/${metadata}" AND
        NOT IS_DIRECTORY "${CMAKE_OSX_SYSROOT}/${metadata}")
@@ -955,7 +965,8 @@ if (LLVM_ENABLE_WARNINGS AND (LLVM_COMPILER_IS_GCC_COMPATIBLE OR CLANG_CL))
   endif()
 
   # The LLVM libraries have no stable C++ API, so -Wnoexcept-type is not useful.
-  append("-Wno-noexcept-type" CMAKE_CXX_FLAGS)
+  llvm_check_optional_driver_flag(CXX "-Wno-noexcept-type" CXX_SUPPORTS_NOEXCEPT_TYPE_FLAG)
+  append_if(CXX_SUPPORTS_NOEXCEPT_TYPE_FLAG "-Wno-noexcept-type" CMAKE_CXX_FLAGS)
 
   if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     append("-Wnon-virtual-dtor" CMAKE_CXX_FLAGS)
@@ -997,9 +1008,9 @@ if (LLVM_ENABLE_WARNINGS AND (LLVM_COMPILER_IS_GCC_COMPATIBLE OR CLANG_CL))
     # projects and may be injected by pragmas in libstdc++.
     # FIXME: Reconsider this choice if warnings from STL headers can be reliably
     # avoided (https://github.com/llvm/llvm-project/issues/157666).
-    # This option has been available since Clang 3.5, and we do require a newer
-    # version.
-    append("-Wno-pass-failed" CMAKE_CXX_FLAGS)
+    # Vendor compiler versions do not guarantee that this diagnostic exists.
+    llvm_check_optional_driver_flag(CXX "-Wno-pass-failed" CXX_SUPPORTS_PASS_FAILED_FLAG)
+    append_if(CXX_SUPPORTS_PASS_FAILED_FLAG "-Wno-pass-failed" CMAKE_CXX_FLAGS)
   endif()
 
   if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
