@@ -361,7 +361,7 @@ static void PrintFilename(raw_ostream &OS, StringRef Filename,
   for (unsigned i = 0, e = NativePath.size(); i != e; ++i) {
     if (NativePath[i] == '#') // Handle '#' the broken gcc way.
       OS << '\\';
-    else if (NativePath[i] == ' ') { // Handle space correctly.
+    else if (NativePath[i] == ' ' || NativePath[i] == '\t') {
       OS << '\\';
       unsigned j = i;
       while (j > 0 && NativePath[--j] == '\\')

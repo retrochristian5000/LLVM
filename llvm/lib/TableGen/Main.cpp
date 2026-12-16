@@ -83,10 +83,10 @@ static int reportError(const char *ProgName, Twine Msg) {
   return 1;
 }
 
-// Quote spaces so Make-style depfile readers preserve each path as one token.
+// Quote horizontal whitespace in Make-style depfile paths.
 static void printDepfilePath(raw_ostream &OS, StringRef Path) {
   for (size_t I = 0, E = Path.size(); I != E; ++I) {
-    if (Path[I] == ' ') {
+    if (Path[I] == ' ' || Path[I] == '\t') {
       OS << '\\';
       for (size_t J = I; J > 0 && Path[J - 1] == '\\'; --J)
         OS << '\\';
