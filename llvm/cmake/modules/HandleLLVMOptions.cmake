@@ -477,11 +477,41 @@ if( LLVM_ENABLE_LLD )
   endif()
 endif()
 
+set(LLVM_USE_LINKER_PATH "" CACHE FILEPATH
+  "Exact Clang linker executable to use with LLVM_USE_LINKER")
+if(LLVM_USE_LINKER_PATH)
+  if(NOT LLVM_USE_LINKER OR NOT CMAKE_C_COMPILER_ID MATCHES "Clang" OR
+     NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang" OR CLANG_CL OR MSVC OR
+     NOT IS_ABSOLUTE "${LLVM_USE_LINKER_PATH}" OR
+     NOT EXISTS "${LLVM_USE_LINKER_PATH}" OR IS_DIRECTORY "${LLVM_USE_LINKER_PATH}")
+    message(FATAL_ERROR
+      "LLVM_USE_LINKER_PATH requires an absolute linker executable, LLVM_USE_LINKER, and native Clang drivers")
+  endif()
+endif()
+
 if( LLVM_USE_LINKER )
-  check_cxx_source_compiles("int main() { return 0; }" _CAN_LINK_EXECUTABLE)
-  mark_as_advanced(_CAN_LINK_EXECUTABLE)
+  # The exact-path mode is an explicit native link contract. Do not let
+  # an old success (or a failed baseline link) skip the selected linker test.
+  if(LLVM_USE_LINKER_PATH)
+    set(_CAN_LINK_EXECUTABLE TRUE)
+    unset(CXX_SUPPORTS_CUSTOM_LINKER CACHE)
+    unset(CXX_SUPPORTS_CUSTOM_LINKER)
+    unset(C_SUPPORTS_CUSTOM_LINKER CACHE)
+    unset(C_SUPPORTS_CUSTOM_LINKER)
+  else()
+    check_cxx_source_compiles("int main() { return 0; }" _CAN_LINK_EXECUTABLE)
+    mark_as_advanced(_CAN_LINK_EXECUTABLE)
+  endif()
   append("-fuse-ld=${LLVM_USE_LINKER}"
     CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
+  if(LLVM_USE_LINKER_PATH)
+    append("--ld-path=\"${LLVM_USE_LINKER_PATH}\""
+      CMAKE_EXE_LINKER_FLAGS CMAKE_MODULE_LINKER_FLAGS CMAKE_SHARED_LINKER_FLAGS)
+    check_c_source_compiles("int main(void) { return 0; }" C_SUPPORTS_CUSTOM_LINKER)
+    if(NOT C_SUPPORTS_CUSTOM_LINKER)
+      message(FATAL_ERROR "Host C compiler cannot link with ${LLVM_USE_LINKER_PATH}")
+    endif()
+  endif()
   if(_CAN_LINK_EXECUTABLE)
     check_cxx_source_compiles("int main() { return 0; }" CXX_SUPPORTS_CUSTOM_LINKER)
     if ( NOT CXX_SUPPORTS_CUSTOM_LINKER )
