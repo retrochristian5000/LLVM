@@ -25,6 +25,13 @@ namespace __sanitizer {
 
 void ParseVersion(const char *vers, u16 *major, u16 *minor);
 
+TEST(SanitizerMac, MachTimeToNanoTime) {
+  EXPECT_EQ(0ULL, MachTimeToNanoTime(0, 125, 3));
+  EXPECT_EQ(291ULL, MachTimeToNanoTime(7, 125, 3));
+  EXPECT_EQ(3ULL << 61, MachTimeToNanoTime(1ULL << 63, 3, 4));
+  EXPECT_EQ(~0ULL, MachTimeToNanoTime(~0ULL, 1, 1));
+}
+
 TEST(SanitizerMac, ParseVersion) {
   u16 major, minor;
 

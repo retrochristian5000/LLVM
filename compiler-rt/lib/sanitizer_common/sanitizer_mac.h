@@ -62,6 +62,11 @@ struct ReservedRange {
   uptr beg, end;
 };
 
+// Avoid overflowing the intermediate product when the final value fits in u64.
+inline u64 MachTimeToNanoTime(u64 ticks, u32 numer, u32 denom) {
+  return (ticks / denom) * numer + ((ticks % denom) * numer) / denom;
+}
+
 MacosVersion GetMacosAlignedVersion();
 DarwinKernelVersion GetDarwinKernelVersion();
 void GetAppReservedRanges(InternalMmapVector<ReservedRange>& ranges);
