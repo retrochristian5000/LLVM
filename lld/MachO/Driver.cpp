@@ -58,6 +58,14 @@
 #include "llvm/TextAPI/Architecture.h"
 #include "llvm/TextAPI/PackedVersion.h"
 
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <deque>
+#include <functional>
+#include <mutex>
+#include <thread>
+
 #if !_WIN32
 #include <sys/mman.h>
 #endif
@@ -311,55 +319,67 @@ using DeferredFiles = std::vector<DeferredFile>;
 #if LLVM_ENABLE_THREADS
 class SerialBackgroundWorkQueue {
   std::deque<std::function<void()>> queue;
-  std::thread *running;
   std::mutex mutex;
+  std::condition_variable workAvailable;
+  std::atomic_bool stopRequested{false};
+  std::thread worker;
 
 public:
-  std::atomic_bool stopAllWork = false;
-  void queueWork(std::function<void()> work) {
-    mutex.lock();
-    if (running && queue.empty()) {
-      mutex.unlock();
-      running->join();
-      mutex.lock();
-      delete running;
-      running = nullptr;
+  ~SerialBackgroundWorkQueue() {
+    {
+      std::lock_guard<std::mutex> lock(mutex);
+      stopRequested.store(true, std::memory_order_relaxed);
     }
+    workAvailable.notify_one();
+    if (worker.joinable())
+      worker.join();
+  }
 
-    if (work) {
+  bool stopped() const {
+    return stopRequested.load(std::memory_order_relaxed);
+  }
+
+  void queueWork(std::function<void()> work) {
+    {
+      std::lock_guard<std::mutex> lock(mutex);
       queue.emplace_back(std::move(work));
-      if (!running)
-        running = new std::thread([&]() {
-          while (!stopAllWork) {
-            mutex.lock();
-            if (queue.empty()) {
-              mutex.unlock();
-              break;
-            }
-            auto work = std::move(queue.front());
-            mutex.unlock();
-            work();
-            mutex.lock();
-            queue.pop_front();
-            mutex.unlock();
-          }
-        });
+      if (!worker.joinable())
+        worker = std::thread([this]() { run(); });
     }
-    mutex.unlock();
+    workAvailable.notify_one();
+  }
+
+private:
+  void run() {
+    std::unique_lock<std::mutex> lock(mutex);
+    while (true) {
+      workAvailable.wait(lock, [this]() {
+        return stopped() || !queue.empty();
+      });
+      if (stopped())
+        return;
+
+      auto work = std::move(queue.front());
+      queue.pop_front();
+      lock.unlock();
+      work();
+      lock.lock();
+    }
   }
 };
-
-static SerialBackgroundWorkQueue pageInQueue;
 
 // Most input files have been mapped but not yet paged in.
 // This code forces the page-ins on multiple threads so
 // the process is not stalled waiting on disk buffer i/o.
-void multiThreadedPageInBackground(DeferredFiles &deferred) {
+static void
+multiThreadedPageInBackground(ArrayRef<DeferredFile> deferred,
+                              const SerialBackgroundWorkQueue &pageInQueue,
+                              int readWorkers) {
   static const size_t pageSize = Process::getPageSizeEstimate();
   static const size_t largeArchive = 10 * 1024 * 1024;
 #ifndef NDEBUG
   using namespace std::chrono;
-  static std::atomic_uint64_t totalBytes = 0;
+  std::atomic_uint64_t totalBytes = 0;
   std::atomic_int numDeferedFilesAdvised = 0;
   auto t0 = high_resolution_clock::now();
 #endif
@@ -376,7 +396,7 @@ void multiThreadedPageInBackground(DeferredFiles &deferred) {
 #if _WIN32
     // Reference all file's mmap'd pages to load them into memory.
     for (const char *page = buff.data(), *end = page + buff.size();
-         page < end && !pageInQueue.stopAllWork; page += pageSize) {
+         page < end && !pageInQueue.stopped(); page += pageSize) {
       [[maybe_unused]] volatile char t = *page;
       (void)t;
     }
@@ -393,10 +413,10 @@ void multiThreadedPageInBackground(DeferredFiles &deferred) {
   { // Create scope for waiting for the taskGroup
     std::atomic_size_t index = 0;
     llvm::parallel::TaskGroup taskGroup;
-    for (int w = 0; w < config->readWorkers; w++)
-      taskGroup.spawn([&index, &preloadDeferredFile, &deferred]() {
-        while (!pageInQueue.stopAllWork) {
-          size_t localIndex = index.fetch_add(1);
+    for (int w = 0; w < readWorkers; w++)
+      taskGroup.spawn([&index, &preloadDeferredFile, &deferred, &pageInQueue]() {
+        while (!pageInQueue.stopped()) {
+          size_t localIndex = index.fetch_add(1, std::memory_order_relaxed);
           if (localIndex >= deferred.size())
             break;
           preloadDeferredFile(deferred[localIndex]);
@@ -413,10 +433,12 @@ void multiThreadedPageInBackground(DeferredFiles &deferred) {
 #endif
 }
 
-static void multiThreadedPageIn(const DeferredFiles &deferred) {
-  pageInQueue.queueWork([=]() {
-    DeferredFiles files = deferred;
-    multiThreadedPageInBackground(files);
+static void multiThreadedPageIn(SerialBackgroundWorkQueue &pageInQueue,
+                                const DeferredFiles &deferred, int readWorkers) {
+  if (deferred.empty())
+    return;
+  pageInQueue.queueWork([&pageInQueue, deferred, readWorkers]() {
+    multiThreadedPageInBackground(deferred, pageInQueue, readWorkers);
   });
 }
 #endif
@@ -1599,7 +1621,10 @@ static void createFiles(const InputArgList &args) {
 
 #if LLVM_ENABLE_THREADS
   if (config->readWorkers) {
-    multiThreadedPageIn(deferredFiles);
+    // Join the prefetch worker before returning to the linker. Its stop flag
+    // and borrowed input buffers must not outlive this invocation.
+    SerialBackgroundWorkQueue pageInQueue;
+    multiThreadedPageIn(pageInQueue, deferredFiles, config->readWorkers);
 
     DeferredFiles archiveContents;
     for (auto &file : deferredFiles) {
@@ -1618,9 +1643,7 @@ static void createFiles(const InputArgList &args) {
     }
 
     if (!archiveContents.empty())
-      multiThreadedPageIn(archiveContents);
-
-    pageInQueue.stopAllWork = true;
+      multiThreadedPageIn(pageInQueue, archiveContents, config->readWorkers);
   }
 #endif
 }

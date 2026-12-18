@@ -6,6 +6,9 @@
 # RUN: %lld --read-workers=1 %t.o -o /dev/null
 # RUN: %lld --read-workers=2 %t.o -o /dev/null
 
+## The same linker process can link again after stopping its prefetch worker.
+# RUN: env LLD_IN_TEST=8 %lld --read-workers=2 %t.o -o %t
+
 # RUN: not %lld --read-workers=all %t.o -o /dev/null 2>&1 | FileCheck %s -DN=all
 # RUN: not %lld --read-workers=-1 %t.o -o /dev/null 2>&1 | FileCheck %s -DN=-1
 
