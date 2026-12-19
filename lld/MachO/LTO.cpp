@@ -57,7 +57,8 @@ static lto::Config createConfig() {
   c.MAttrs = getMAttrs();
   c.DiagHandler = diagnosticHandler;
 
-  c.AlwaysEmitRegularLTOObj = !config->ltoObjPath.empty();
+  c.AlwaysEmitRegularLTOObj =
+      !config->emitLLVM && !config->ltoObjPath.empty();
 
   c.TimeTraceEnabled = config->timeTraceEnabled;
   c.TimeTraceGranularity = config->timeTraceGranularity;
@@ -75,15 +76,6 @@ static lto::Config createConfig() {
   if (config->saveTemps)
     checkError(c.addSaveTemps(config->outputFile.str() + ".",
                               /*UseInputModulePath=*/true));
-
-  if (config->emitLLVM) {
-    llvm::StringRef outputFile = config->outputFile;
-    c.PreCodeGenModuleHook = [outputFile](size_t task, const Module &m) {
-      if (std::unique_ptr<raw_fd_ostream> os = openLTOOutputFile(outputFile))
-        WriteBitcodeToFile(m, *os, false);
-      return false;
-    };
-  }
 
   return c;
 }
@@ -107,7 +99,7 @@ static void saveOrHardlinkBuffer(StringRef buffer, const Twine &path,
 
 BitcodeCompiler::BitcodeCompiler() {
   // Initialize indexFile.
-  if (!config->thinLTOIndexOnlyArg.empty())
+  if (!config->emitLLVM && !config->thinLTOIndexOnlyArg.empty())
     indexFile = openFile(config->thinLTOIndexOnlyArg);
 
   // Initialize ltoObj.
@@ -127,7 +119,19 @@ BitcodeCompiler::BitcodeCompiler() {
         config->thinLTOEmitImportsFiles);
   }
 
-  ltoObj = std::make_unique<lto::LTO>(createConfig(), backend);
+  lto::Config c = createConfig();
+  if (config->emitLLVM) {
+    c.PreCodeGenModuleHook = [this](size_t, const Module &m) {
+      // ThinLTO can invoke this hook from multiple workers. Only store one
+      // module and publish it after LTO finishes, if there was no other module.
+      if (emittedModuleCount.fetch_add(1, std::memory_order_relaxed) == 0) {
+        raw_svector_ostream os(emittedBitcode);
+        WriteBitcodeToFile(m, os, false);
+      }
+      return false;
+    };
+  }
+  ltoObj = std::make_unique<lto::LTO>(std::move(c), backend);
 }
 
 void BitcodeCompiler::add(BitcodeFile &f) {
@@ -231,6 +235,11 @@ static void thinLTOCreateEmptyIndexFiles() {
 // Merge all the bitcode files we have seen, codegen the result
 // and return the resulting ObjectFile(s).
 std::vector<ObjFile *> BitcodeCompiler::compile() {
+  if (config->emitLLVM && config->thinLTOIndexOnly) {
+    error("--lto-emit-llvm cannot be used with --thinlto-index-only");
+    return {};
+  }
+
   unsigned maxTasks = ltoObj->getMaxTasks();
   buf.resize(maxTasks);
   files.resize(maxTasks);
@@ -239,7 +248,8 @@ std::vector<ObjFile *> BitcodeCompiler::compile() {
   // to cache native object files for ThinLTO incremental builds. If a path was
   // specified, configure LTO to use it as the cache directory.
   FileCache cache;
-  if (!config->thinLTOCacheDir.empty())
+  // Cached native objects have no optimized IR and bypass our emission hook.
+  if (!config->emitLLVM && !config->thinLTOCacheDir.empty())
     cache = check(localCache("ThinLTO", "Thin", config->thinLTOCacheDir,
                              [&](size_t task, const Twine &moduleName,
                                  std::unique_ptr<MemoryBuffer> mb) {
@@ -253,6 +263,22 @@ std::vector<ObjFile *> BitcodeCompiler::compile() {
               std::make_unique<raw_svector_ostream>(buf[task]));
         },
         cache));
+
+  if (config->emitLLVM) {
+    if (errorCount())
+      return {};
+    const unsigned count = emittedModuleCount.load(std::memory_order_relaxed);
+    if (count == 0) {
+      error("--lto-emit-llvm produced no bitcode module");
+    } else if (count != 1) {
+      error("--lto-emit-llvm cannot write multiple modules to one file; "
+            "use full LTO to produce one bitcode module");
+    } else if (std::unique_ptr<raw_fd_ostream> os =
+                   openLTOOutputFile(config->outputFile)) {
+      os->write(emittedBitcode.data(), emittedBitcode.size());
+    }
+    return {};
+  }
 
   // Emit empty index files for non-indexed files
   for (StringRef s : thinIndices) {

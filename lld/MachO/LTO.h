@@ -14,6 +14,7 @@
 #include "llvm/ADT/SmallString.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/raw_ostream.h"
+#include <atomic>
 #include <memory>
 #include <vector>
 
@@ -39,6 +40,8 @@ private:
   std::vector<std::unique_ptr<llvm::MemoryBuffer>> files;
   std::unique_ptr<llvm::raw_fd_ostream> indexFile;
   llvm::DenseSet<StringRef> thinIndices;
+  llvm::SmallString<0> emittedBitcode;
+  std::atomic<unsigned> emittedModuleCount{0};
   bool hasFiles = false;
 };
 
