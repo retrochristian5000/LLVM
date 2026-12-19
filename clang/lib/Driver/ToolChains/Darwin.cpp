@@ -2655,7 +2655,7 @@ std::optional<DarwinSDKInfo> parseSDKSettings(llvm::vfs::FileSystem &VFS,
     TheDriver.Diag(diag::warn_drv_darwin_sdk_invalid_settings);
     return std::nullopt;
   }
-  return *SDKInfoOrErr;
+  return std::move(*SDKInfoOrErr);
 }
 
 } // namespace

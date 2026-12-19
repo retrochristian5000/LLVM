@@ -1731,21 +1731,20 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
     ContainsError = true;
   }
 
-  {
-    SmallVector<std::string> MultilibMacroDefinesStr =
-        TC.getMultilibMacroDefinesStr(*UArgs);
+  // Most toolchains do not add multilib macros. Do not reenter the option
+  // parser with an empty list.
+  if (auto MultilibMacroDefinesStr = TC.getMultilibMacroDefinesStr(*UArgs);
+      !MultilibMacroDefinesStr.empty()) {
     SmallVector<const char *> MLMacroDefinesChar(
         llvm::map_range(MultilibMacroDefinesStr, [&UArgs](const auto &S) {
           return UArgs->MakeArgString(Twine("-D") + Twine(S));
         }));
     bool MLContainsError;
-    auto MultilibMacroDefineList =
-        std::make_unique<InputArgList>(ParseArgStrings(
-            MLMacroDefinesChar, /*UseDriverMode=*/false, MLContainsError));
+    InputArgList MultilibMacroDefineList = ParseArgStrings(
+        MLMacroDefinesChar, /*UseDriverMode=*/false, MLContainsError);
     if (!MLContainsError) {
-      for (auto *Opt : *MultilibMacroDefineList) {
+      for (auto *Opt : MultilibMacroDefineList)
         appendOneArg(*UArgs, Opt);
-      }
     }
   }
 

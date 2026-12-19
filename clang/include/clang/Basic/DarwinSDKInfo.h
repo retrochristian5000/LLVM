@@ -115,7 +115,7 @@ public:
         llvm::DenseMap<VersionTuple, VersionTuple> Mapping)
         : MinimumKeyVersion(MinimumKeyVersion),
           MaximumKeyVersion(MaximumKeyVersion), MinimumValue(MinimumValue),
-          MaximumValue(MaximumValue), Mapping(Mapping) {
+          MaximumValue(MaximumValue), Mapping(std::move(Mapping)) {
       assert(!this->Mapping.empty() && "unexpected empty mapping");
     }
 
