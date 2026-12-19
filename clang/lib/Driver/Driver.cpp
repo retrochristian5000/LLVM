@@ -1721,10 +1721,15 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
   // arm64e names Apple's pointer-authenticated ABI, not just an instruction
   // set. On any other target the driver would pair darwinpcs code with the
   // host's AAPCS64 multiarch libraries, without arm64e's ptrauth defaults.
-  if (TC.getTriple().isArm64e() && !TC.getTriple().isOSDarwin() &&
-      !TC.getTriple().isAppleMachO())
+  // Stop before building actions for it, as for arm64e.x1.
+  const bool UnsupportedArm64e = TC.getTriple().isArm64e() &&
+                                 !TC.getTriple().isOSDarwin() &&
+                                 !TC.getTriple().isAppleMachO();
+  if (UnsupportedArm64e) {
     Diag(diag::err_target_unsupported_arch)
         << TC.getTriple().getArchName() << TC.getTripleString();
+    ContainsError = true;
+  }
 
   {
     SmallVector<std::string> MultilibMacroDefinesStr =
@@ -1804,6 +1809,9 @@ Compilation *Driver::BuildCompilation(ArrayRef<const char *> ArgList) {
                                    ContainsError);
 
   if (!HandleImmediateArgs(*C))
+    return C;
+
+  if (UnsupportedArm64e)
     return C;
 
   // Construct the list of inputs.

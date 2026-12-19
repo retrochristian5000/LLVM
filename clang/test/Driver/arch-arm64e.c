@@ -25,6 +25,7 @@
 // RUN: not %clang -target arm64e-pc-windows-msvc -c %s -### 2>&1 | FileCheck %s --check-prefix=NON-APPLE
 // RUN: not %clang -target arm64e-unknown-none-macho -c %s -### 2>&1 | FileCheck %s --check-prefix=NON-APPLE
 // NON-APPLE: error: the target architecture 'arm64e' is not supported by the target 'arm64e-
+// NON-APPLE-NOT: "-cc1"
 // RUN: %clang -target arm64e-apple-none-macho -c %s -### 2>&1 | FileCheck %s --check-prefix=APPLE-OK
 // APPLE-OK-NOT: error:
 
