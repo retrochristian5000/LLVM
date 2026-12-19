@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/Support/Threading.h"
+#include "llvm/ADT/SmallString.h"
 #include "llvm/Config/llvm-config.h" // for LLVM_ENABLE_THREADS
 #include "llvm/Support/thread.h"
 #include "llvm/TargetParser/Host.h"
@@ -113,6 +114,16 @@ TEST(Threading, RunOnThreadSync) {
 }
 
 #if defined(__APPLE__)
+TEST(Threading, AppleThreadName) {
+  llvm::thread Thread([] {
+    set_thread_name("llvm-pthread-test");
+    SmallString<64> Name;
+    get_thread_name(Name);
+    EXPECT_EQ(StringRef(Name), "llvm-pthread-test");
+  });
+  Thread.join();
+}
+
 TEST(Threading, AppleStackSize) {
   llvm::thread Thread([] {
     volatile unsigned char Var[8 * 1024 * 1024 - 10240];

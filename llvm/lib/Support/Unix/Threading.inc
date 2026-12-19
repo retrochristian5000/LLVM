@@ -210,14 +210,16 @@ void llvm::set_thread_name(const Twine &Name) {
   if (get_max_thread_name_length() > 0)
     NameStr = NameStr.take_back(get_max_thread_name_length() - 1);
   (void)NameStr;
-#if defined(HAVE_PTHREAD_SET_NAME_NP) && HAVE_PTHREAD_SET_NAME_NP
+#if defined(__APPLE__)
+#if HAVE_PTHREAD_SETNAME_NP
+  ::pthread_setname_np(NameStr.data());
+#endif
+#elif defined(HAVE_PTHREAD_SET_NAME_NP) && HAVE_PTHREAD_SET_NAME_NP
   ::pthread_set_name_np(::pthread_self(), NameStr.data());
 #elif defined(HAVE_PTHREAD_SETNAME_NP) && HAVE_PTHREAD_SETNAME_NP
 #if defined(__NetBSD__)
   ::pthread_setname_np(::pthread_self(), "%s",
                        const_cast<char *>(NameStr.data()));
-#elif defined(__APPLE__)
-  ::pthread_setname_np(NameStr.data());
 #else
   ::pthread_setname_np(::pthread_self(), NameStr.data());
 #endif
@@ -227,7 +229,14 @@ void llvm::set_thread_name(const Twine &Name) {
 void llvm::get_thread_name(SmallVectorImpl<char> &Name) {
   Name.clear();
 
-#if defined(__FreeBSD__) || defined(__FreeBSD_kernel__)
+#if defined(__APPLE__)
+#if HAVE_PTHREAD_GETNAME_NP
+  constexpr uint32_t Len = get_max_thread_name_length_impl();
+  char Buffer[Len] = {};
+  if (::pthread_getname_np(::pthread_self(), Buffer, Len) == 0)
+    Name.append(Buffer, Buffer + strlen(Buffer));
+#endif
+#elif defined(__FreeBSD__) || defined(__FreeBSD_kernel__)
   int pid = ::getpid();
   uint64_t tid = get_threadid();
 
