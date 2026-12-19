@@ -390,75 +390,74 @@ ProcessInfo llvm::sys::Wait(const ProcessInfo &PI,
                             bool Polling) {
   struct sigaction Act, Old;
   assert(PI.Pid && "invalid pid to wait on, process not started?");
+  if (ProcStat)
+    ProcStat->reset();
 
-  int WaitPidOptions = 0;
-  pid_t ChildPid = PI.Pid;
-  bool WaitUntilTerminates = false;
-  if (!SecondsToWait) {
-    WaitUntilTerminates = true;
-  } else {
-    if (*SecondsToWait == 0)
-      WaitPidOptions = WNOHANG;
-
-    // Install a timeout handler.  The handler itself does nothing, but the
-    // simple fact of having a handler at all causes the wait below to return
-    // with EINTR, unlike if we used SIG_IGN.
+  const pid_t ChildPid = PI.Pid;
+  const bool WaitUntilTerminates = !SecondsToWait;
+  const bool HasTimeout = SecondsToWait && *SecondsToWait > 0;
+  const int WaitPidOptions = SecondsToWait && *SecondsToWait == 0 ? WNOHANG : 0;
+  if (HasTimeout) {
+    // Install a timeout handler. The handler need not do anything except
+    // interrupt the wait. A non-blocking wait must not change SIGALRM.
     memset(&Act, 0, sizeof(Act));
     Act.sa_handler = TimeOutHandler;
     sigemptyset(&Act.sa_mask);
-    sigaction(SIGALRM, &Act, &Old);
+    if (sigaction(SIGALRM, &Act, &Old) == -1) {
+      MakeErrMsg(ErrMsg, "Cannot install child timeout handler");
+      ProcessInfo Result;
+      Result.ReturnCode = -1;
+      return Result;
+    }
     // FIXME The alarm signal may be delivered to another thread.
     alarm(*SecondsToWait);
   }
+  auto RestoreTimeout = scope_exit([&] {
+    if (HasTimeout) {
+      alarm(0);
+      sigaction(SIGALRM, &Old, nullptr);
+    }
+  });
 
   // Parent process: Wait for the child process to terminate.
   int status = 0;
   ProcessInfo WaitResult;
 #ifndef __Fuchsia__
   rusage Info;
-  if (ProcStat)
-    ProcStat->reset();
 
   do {
     WaitResult.Pid = sys::wait4(ChildPid, &status, WaitPidOptions, &Info);
   } while (WaitUntilTerminates && WaitResult.Pid == -1 && errno == EINTR);
 #endif
 
-  if (WaitResult.Pid != PI.Pid) {
-    if (WaitResult.Pid == 0) {
-      // Non-blocking wait.
+  if (WaitResult.Pid != ChildPid) {
+    if (WaitResult.Pid == 0)
       return WaitResult;
-    } else {
-      if (SecondsToWait && errno == EINTR && !Polling) {
-        // Kill the child.
-        kill(PI.Pid, SIGKILL);
 
-        // Turn off the alarm and restore the signal handler
-        alarm(0);
-        sigaction(SIGALRM, &Old, nullptr);
+    if (errno == EINTR && (Polling || WaitPidOptions == WNOHANG))
+      return WaitResult;
 
-        // Wait for child to die
-        // FIXME This could grab some other child process out from another
-        // waiting thread and then leave a zombie anyway.
-        if (wait(&status) != ChildPid)
-          MakeErrMsg(ErrMsg, "Child timed out but wouldn't die");
+    if (errno == EINTR && HasTimeout) {
+      // Reap only the child we timed out, not another subprocess that has
+      // finished while this wait was in progress.
+      if (kill(ChildPid, SIGKILL) == -1 && errno != ESRCH) {
+        MakeErrMsg(ErrMsg, "Could not terminate timed-out child");
+      } else {
+        pid_t Reaped;
+        do {
+          Reaped = ::waitpid(ChildPid, &status, 0);
+        } while (Reaped == -1 && errno == EINTR);
+        if (Reaped != ChildPid)
+          MakeErrMsg(ErrMsg, "Could not reap timed-out child");
         else
           MakeErrMsg(ErrMsg, "Child timed out", 0);
-
-        WaitResult.ReturnCode = -2; // Timeout detected
-        return WaitResult;
-      } else if (errno != EINTR) {
-        MakeErrMsg(ErrMsg, "Error waiting for child process");
-        WaitResult.ReturnCode = -1;
-        return WaitResult;
       }
+      WaitResult.ReturnCode = -2;
+    } else {
+      MakeErrMsg(ErrMsg, "Error waiting for child process");
+      WaitResult.ReturnCode = -1;
     }
-  }
-
-  // We exited normally without timeout, so turn off the timer.
-  if (SecondsToWait && !WaitUntilTerminates) {
-    alarm(0);
-    sigaction(SIGALRM, &Old, nullptr);
+    return WaitResult;
   }
 
 #ifndef __Fuchsia__

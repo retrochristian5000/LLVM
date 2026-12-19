@@ -25,6 +25,8 @@ extern char **environ;
 #endif
 
 #if defined(LLVM_ON_UNIX)
+#include <signal.h>
+#include <sys/wait.h>
 #include <unistd.h>
 void sleep_for(unsigned int seconds) {
   sleep(seconds);
@@ -248,6 +250,29 @@ TEST_F(ProgramEnvTest, TestExecuteNoWait) {
   ASSERT_FALSE(ExecutionFailed) << Error;
   ASSERT_NE(PI2.Pid, ProcessInfo::InvalidPid) << "Invalid process id";
 
+#if defined(LLVM_ON_UNIX)
+  // A non-blocking wait must not cancel an alarm owned by the caller or leave
+  // its own signal handler installed when the child is still running.
+  struct sigaction Before, After;
+  ASSERT_EQ(0, sigaction(SIGALRM, nullptr, &Before));
+  const unsigned PreviousAlarm = alarm(30);
+  const ProcessInfo FirstPoll = Wait(PI2, /*SecondsToWait=*/0, &Error);
+  const unsigned Remaining = alarm(0);
+  const int ReadAction = sigaction(SIGALRM, nullptr, &After);
+  const int RestoreAction = sigaction(SIGALRM, &Before, nullptr);
+  if (PreviousAlarm)
+    alarm(PreviousAlarm);
+  EXPECT_GT(Remaining, 0u);
+  EXPECT_EQ(0, ReadAction);
+  EXPECT_EQ(0, RestoreAction);
+  if (ReadAction == 0 && !(Before.sa_flags & SA_SIGINFO) &&
+      !(After.sa_flags & SA_SIGINFO))
+    EXPECT_TRUE(Before.sa_handler == After.sa_handler);
+  ASSERT_TRUE(Error.empty()) << Error;
+  if (FirstPoll.Pid == PI2.Pid)
+    return;
+#endif
+
   // Test that Wait() with SecondsToWait=0 performs a non-blocking wait. In this
   // case, LoopCount should be greater than 1 (more than one increment occurs).
   while (true) {
@@ -367,11 +392,29 @@ TEST_F(ProgramEnvTest, TestExecuteAndWaitTimeout) {
   // Add LLVM_PROGRAM_TEST_TIMEOUT to the environment of the child.
  addEnvVar("LLVM_PROGRAM_TEST_TIMEOUT=1");
 
+#if defined(__APPLE__) || defined(__linux__)
+  // Leave a second child's exit status pending so the timeout path has to
+  // distinguish it from the child it is killing.
+  const pid_t Other = fork();
+  ASSERT_GE(Other, 0);
+  if (Other == 0)
+    _exit(37);
+  siginfo_t Info{};
+  EXPECT_EQ(0, waitid(P_PID, Other, &Info, WEXITED | WNOWAIT));
+  EXPECT_EQ(Other, Info.si_pid);
+#endif
+
   std::string Error;
   bool ExecutionFailed;
   int RetCode =
       ExecuteAndWait(Executable, argv, getEnviron(), {}, /*SecondsToWait=*/1,
                      /*MemoryLimit*/ 0, &Error, &ExecutionFailed);
+#if defined(__APPLE__) || defined(__linux__)
+  int Status = 0;
+  ASSERT_EQ(Other, waitpid(Other, &Status, 0));
+  ASSERT_TRUE(WIFEXITED(Status));
+  EXPECT_EQ(37, WEXITSTATUS(Status));
+#endif
   ASSERT_EQ(-2, RetCode);
 }
 
