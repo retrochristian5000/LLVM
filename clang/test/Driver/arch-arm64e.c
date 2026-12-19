@@ -18,6 +18,16 @@
 // X1-TARGET: error: the target architecture 'arm64e.x1' is not supported by the target 'arm64e.x1-apple-
 // X1-TARGET-NOT: "-cc1"
 
+// arm64e is an Apple ABI. Elsewhere the driver would mix darwinpcs code with
+// the target's AAPCS64 multiarch libraries, so reject it instead.
+// RUN: not %clang -target arm64e-unknown-linux-gnu -c %s -### 2>&1 | FileCheck %s --check-prefix=NON-APPLE
+// RUN: not %clang -target arm64e-unknown-none-elf -c %s -### 2>&1 | FileCheck %s --check-prefix=NON-APPLE
+// RUN: not %clang -target arm64e-pc-windows-msvc -c %s -### 2>&1 | FileCheck %s --check-prefix=NON-APPLE
+// RUN: not %clang -target arm64e-unknown-none-macho -c %s -### 2>&1 | FileCheck %s --check-prefix=NON-APPLE
+// NON-APPLE: error: the target architecture 'arm64e' is not supported by the target 'arm64e-
+// RUN: %clang -target arm64e-apple-none-macho -c %s -### 2>&1 | FileCheck %s --check-prefix=APPLE-OK
+// APPLE-OK-NOT: error:
+
 // An explicit unsupported Mach-O -arch name must also remain an error.
 // RUN: not %clang -target arm64-apple-macosx27.2 -arch arm64e.x1 -c %s -### 2>&1 | FileCheck %s --check-prefix=X1-ARCH
 // X1-ARCH: error: invalid arch name '-arch arm64e.x1'
