@@ -2669,13 +2669,16 @@ void Darwin::AddDeploymentTarget(DerivedArgList &Args) const {
   bool TryXcselect = false;
   (void)TryXcselect;
 
-  // Support allowing the SDKROOT environment variable used by xcrun and other
-  // Xcode tools to define the default sysroot, by making it the default for
-  // isysroot.
+  // SDKROOT from xcrun is a fallback. A non-empty --sysroot selects the SDK
+  // for compilation too, unless -isysroot explicitly selects another root.
   if (const Arg *A = Args.getLastArg(options::OPT_isysroot)) {
     // Warn if the path does not exist.
     if (!getVFS().exists(A->getValue()))
       getDriver().Diag(clang::diag::warn_missing_sysroot) << A->getValue();
+  } else if (const Arg *A = Args.getLastArg(options::OPT__sysroot_EQ);
+             A && !StringRef(A->getValue()).empty()) {
+    Args.AddSeparateArg(A, Opts.getOption(options::OPT_isysroot),
+                        A->getValue());
   } else if (const char *env = ::getenv("SDKROOT")) {
     // We only use this value as the default if it is an absolute path,
     // exists, and it is not the root path.

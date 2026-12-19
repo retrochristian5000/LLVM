@@ -74,3 +74,29 @@
 // CHECK-MACOSX: "-triple" "x86_64-apple-macosx10.10.0"
 // CHECK-MACOSX: ld
 // CHECK-MACOSX: "-macosx_version_min" "10.10.0"
+
+// An ambient macOS SDK must not override an explicit iOS sysroot when
+// resolving the platform and headers of a generic Darwin arm64e target.
+// RUN: mkdir -p %t/SDKs/iPhoneOS17.0.sdk %t/SDKs/MacOSX14.0.sdk
+// RUN: env SDKROOT=%t/SDKs/MacOSX14.0.sdk %clang -target arm64e-apple-darwin \
+// RUN:   --sysroot=%t/SDKs/iPhoneOS17.0.sdk -mlinker-version=400 -fuse-ld= \
+// RUN:   %s -### 2>&1 | FileCheck --check-prefix=CHECK-ARM64E-IOS %s
+// CHECK-ARM64E-IOS: "-triple" "arm64e-apple-ios17.0.0"
+// CHECK-ARM64E-IOS-SAME: "-isysroot" "{{.*}}iPhoneOS17.0.sdk"
+// CHECK-ARM64E-IOS: "-syslibroot" "{{.*}}iPhoneOS17.0.sdk"
+
+// RUN: env SDKROOT=%t/SDKs/iPhoneOS17.0.sdk %clang -target arm64e-apple-macosx14.0 \
+// RUN:   --sysroot=%t/SDKs/MacOSX14.0.sdk -mlinker-version=400 -fuse-ld= \
+// RUN:   %s -### 2>&1 | FileCheck --check-prefix=CHECK-ARM64E-MAC %s
+// CHECK-ARM64E-MAC: "-triple" "arm64e-apple-macosx14.0.0"
+// CHECK-ARM64E-MAC-SAME: "-isysroot" "{{.*}}MacOSX14.0.sdk"
+// CHECK-ARM64E-MAC: "-syslibroot" "{{.*}}MacOSX14.0.sdk"
+
+// Explicit -isysroot still lets callers intentionally split SDK paths.
+// RUN: mkdir -p %t/SDKs/MacOSX15.0.sdk
+// RUN: env SDKROOT=%t/SDKs/iPhoneOS17.0.sdk %clang -target arm64e-apple-macosx14.0 \
+// RUN:   -isysroot %t/SDKs/MacOSX14.0.sdk --sysroot=%t/SDKs/MacOSX15.0.sdk \
+// RUN:   -mlinker-version=400 -fuse-ld= %s -### 2>&1 \
+// RUN:   | FileCheck --check-prefix=CHECK-ARM64E-SPLIT %s
+// CHECK-ARM64E-SPLIT: "-isysroot" "{{.*}}MacOSX14.0.sdk"
+// CHECK-ARM64E-SPLIT: "-syslibroot" "{{.*}}MacOSX15.0.sdk"
