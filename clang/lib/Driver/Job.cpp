@@ -324,6 +324,7 @@ void Command::PrintFileNames() const {
 
 int Command::Execute(ArrayRef<std::optional<StringRef>> Redirects,
                      std::string *ErrMsg, bool *ExecutionFailed) const {
+  RecoveredSignal = 0;
   PrintFileNames();
 
   SmallVector<const char *, 128> Argv;
@@ -437,10 +438,12 @@ int CC1Command::Execute(ArrayRef<std::optional<StringRef>> Redirects,
   const void *PrettyState = llvm::SavePrettyStackState();
   const Driver &D = getCreator().getToolChain().getDriver();
 
+  RecoveredSignal = 0;
   int R = 0;
   // Enter ExecuteCC1Tool() instead of starting up a new process
   if (!CRC.RunSafely([&]() { R = D.CC1Main(Argv); })) {
     llvm::RestorePrettyStackState(PrettyState);
+    RecoveredSignal = CRC.getSignal();
     return CRC.RetCode;
   }
   return R;

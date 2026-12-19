@@ -1,0 +1,32 @@
+# REQUIRES: system-linux || system-darwin
+# RUN: split-file %s %t
+# RUN: %python %t/check.py %t %clang
+
+#--- check.py
+import pathlib
+import subprocess
+import sys
+
+directory = pathlib.Path(sys.argv[1])
+clang = sys.argv[2:]
+obj = directory / "input.o"
+obj.touch()
+linker = directory / "test-linker"
+
+for code in (143, 255):
+    linker.write_text(f"#!/bin/sh\nexit {code}\n")
+    linker.chmod(0o700)
+    for mode in ("-fintegrated-cc1", "-fno-integrated-cc1"):
+        result = subprocess.run(
+            clang + [
+                "--target=x86_64-unknown-linux-gnu",
+                "-nostdlib", mode, f"--ld-path={linker}", str(obj),
+                "-o", str(directory / "output"),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        assert result.returncode == code, result
+        assert f"linker command failed with exit code {code}" in result.stderr, result
+        assert "PLEASE submit a bug report" not in result.stderr, result

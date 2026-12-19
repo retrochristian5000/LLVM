@@ -106,6 +106,10 @@ public:
   /// CrashRecoveryContext.
   LLVM_ABI static bool throwIfCrash(int RetCode);
 
+  /// The POSIX signal that triggered recovery, or zero for an explicit exit
+  /// or on Windows. The numeric RetCode alone does not distinguish these.
+  LLVM_ABI int getSignal() const;
+
   /// In case of a crash, this is the crash identifier.
   int RetCode = 0;
 

@@ -170,7 +170,13 @@ class Command {
   /// The results are the contents of a response file, written into a raw_ostream.
   void writeResponseFile(raw_ostream &OS) const;
 
+protected:
+  mutable int RecoveredSignal = 0;
+
 public:
+  /// The POSIX signal recovered from an in-process command, or zero.
+  int getRecoveredSignal() const { return RecoveredSignal; }
+
   /// Whether to print the input filenames when executing.
   bool PrintInputFilenames = false;
 

@@ -428,11 +428,9 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
       IsCrash |= CommandRes == 3;
 #endif
 #if LLVM_ON_UNIX
-      // When running in integrated-cc1 mode, the CrashRecoveryContext returns
-      // the same codes as if the program crashed. See section "Exit Status for
-      // Commands":
-      // https://pubs.opengroup.org/onlinepubs/9699919799/xrat/V4_xcu_chap02.html
-      IsCrash |= CommandRes > 128;
+      // An external tool can explicitly exit with the same status as a signal.
+      const int Signal = FailingCommand->getRecoveredSignal();
+      IsCrash |= Signal != 0 && Signal != SIGPIPE;
 #endif
       CommandStatus =
           IsCrash ? Driver::CommandStatus::Crash : Driver::CommandStatus::Error;
@@ -470,29 +468,17 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
 #endif
 
 #if LLVM_ON_UNIX
-  // On Unix, signals are represented by return codes of 128 plus the signal
-  // number. If the return code indicates it was from a signal handler, raise
-  // the signal so that the exit code includes the signal number, as required
-  // by POSIX. Return code 255 is excluded because some tools, such as
-  // llvm-ifs, exit with code 255 (-1) on failure.
-  if (CommandRes > 128 && CommandRes != 255) {
+  int Signal = FailingCommand ? FailingCommand->getRecoveredSignal() : 0;
+  // ExecuteAndWait still reports a child signal as -2 without its number.
+  if (CommandRes == -2)
+    Signal = SIGABRT;
+  if (Signal && Signal != SIGPIPE) {
     // Restore the handlers underneath integrated CC1 recovery before
     // unregistering LLVM's own signal handlers and re-raising the signal.
     llvm::CrashRecoveryContext::Disable();
     llvm::sys::unregisterHandlers();
-    // DiagnosticConsumer must be always destroyed.
-    Diags.getClient()->~DiagnosticConsumer();
-    raise(CommandRes - 128);
-  }
-  // When cc1 runs out-of-process (CLANG_SPAWN_CC1), ExecuteAndWait returns -2
-  // if the child was killed by a signal. The signal number is not preserved,
-  // so resignal with SIGABRT to ensure the driver exits via signal.
-  if (CommandRes == -2) {
-    llvm::CrashRecoveryContext::Disable();
-    llvm::sys::unregisterHandlers();
-    // DiagnosticConsumer must be always destroyed.
-    Diags.getClient()->~DiagnosticConsumer();
-    raise(SIGABRT);
+    Diags.setClient(nullptr);
+    raise(Signal);
   }
 #endif
 

@@ -50,6 +50,22 @@ TEST(CrashRecoveryTest, Basic) {
   EXPECT_FALSE(CrashRecoveryContext().RunSafely(llvmTrap));
 }
 
+#if defined(LLVM_ON_UNIX)
+TEST(CrashRecoveryTest, SignalAndExplicitExitAreDistinct) {
+  CrashRecoveryContext::Enable();
+  CrashRecoveryContext Signaled;
+  EXPECT_FALSE(Signaled.RunSafely([] { raise(SIGABRT); }));
+  EXPECT_EQ(128 + SIGABRT, Signaled.RetCode);
+  EXPECT_EQ(SIGABRT, Signaled.getSignal());
+
+  CrashRecoveryContext Exited;
+  EXPECT_FALSE(Exited.RunSafely([&] { Exited.HandleExit(128 + SIGABRT); }));
+  EXPECT_EQ(Signaled.RetCode, Exited.RetCode);
+  EXPECT_EQ(0, Exited.getSignal());
+  CrashRecoveryContext::Disable();
+}
+#endif
+
 struct IncrementGlobalCleanup : CrashRecoveryContextCleanup {
   IncrementGlobalCleanup(CrashRecoveryContext *CRC)
       : CrashRecoveryContextCleanup(CRC) {}

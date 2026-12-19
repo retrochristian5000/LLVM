@@ -34,6 +34,7 @@ struct CrashRecoveryContextImpl {
   const CrashRecoveryContextImpl *Next;
 
   CrashRecoveryContext *CRC;
+  int Signal = 0;
 #if defined(_WIN32)
   ::jmp_buf JumpBuffer;
 #else
@@ -99,6 +100,9 @@ public:
     if (CRC->DumpStackAndCleanupOnFailure)
       sys::CleanupOnSignal(Context);
 
+#if !defined(_WIN32)
+    Signal = static_cast<int>(Context);
+#endif
     CRC->RetCode = RetCode;
 
     // Jump back to the RunSafely we were called under.
@@ -504,6 +508,11 @@ bool CrashRecoveryContext::RunSafely(function_ref<void()> Fn) {
   CRCI->HandleCrash(RetCode, 0 /*no sig num*/);
 #endif
   llvm_unreachable("Most likely setjmp wasn't called!");
+}
+
+int CrashRecoveryContext::getSignal() const {
+  const auto *CRCI = static_cast<const CrashRecoveryContextImpl *>(Impl);
+  return CRCI ? CRCI->Signal : 0;
 }
 
 bool CrashRecoveryContext::isCrash(int RetCode) {
