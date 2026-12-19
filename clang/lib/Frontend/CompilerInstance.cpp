@@ -937,9 +937,7 @@ bool CompilerInstance::InitializeSourceManager(const FrontendInputFile &Input,
 
   if (Input.isBuffer()) {
     SourceMgr.setMainFileID(SourceMgr.createFileID(Input.getBuffer(), Kind));
-    assert(SourceMgr.getMainFileID().isValid() &&
-           "Couldn't establish MainFileID!");
-    return true;
+    return SourceMgr.getMainFileID().isValid();
   }
 
   StringRef InputFile = Input.getFile();
@@ -960,9 +958,7 @@ bool CompilerInstance::InitializeSourceManager(const FrontendInputFile &Input,
   SourceMgr.setMainFileID(
       SourceMgr.createFileID(*FileOrErr, SourceLocation(), Kind));
 
-  assert(SourceMgr.getMainFileID().isValid() &&
-         "Couldn't establish MainFileID!");
-  return true;
+  return SourceMgr.getMainFileID().isValid();
 }
 
 // High-Level Operations

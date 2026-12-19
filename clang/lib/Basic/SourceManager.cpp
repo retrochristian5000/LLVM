@@ -92,9 +92,8 @@ llvm::MemoryBuffer::BufferKind ContentCache::getMemoryBufferKind() const {
 ///  This can be the size of the source file or the size of an arbitrary
 ///  scratch buffer.  If the ContentCache encapsulates a source file, that
 ///  file is not lazily brought in from disk to satisfy this query.
-unsigned ContentCache::getSize() const {
-  return Buffer ? (unsigned)Buffer->getBufferSize()
-                : (unsigned)ContentsEntry->getSize();
+uint64_t ContentCache::getSize() const {
+  return Buffer ? Buffer->getBufferSize() : ContentsEntry->getSize();
 }
 
 const char *ContentCache::getInvalidBOM(StringRef BufStr) {
@@ -634,14 +633,14 @@ FileID SourceManager::createFileIDImpl(ContentCache &File, StringRef Filename,
     SLocEntryLoaded[Index] = SLocEntryOffsetLoaded[Index] = true;
     return FileID::get(LoadedID);
   }
-  unsigned FileSize = File.getSize();
+  uint64_t FileSize = File.getSize();
   llvm::ErrorOr<bool> NeedConversion = llvm::needConversion(Filename);
   if (NeedConversion && *NeedConversion) {
     // Buffer size may increase due to potential z/OS EBCDIC to UTF-8
     // conversion.
     if (std::optional<llvm::MemoryBufferRef> Buffer =
             File.getBufferOrNone(Diag, getFileManager())) {
-      unsigned BufSize = Buffer->getBufferSize();
+      uint64_t BufSize = Buffer->getBufferSize();
       if (BufSize > FileSize) {
         if (File.ContentsEntry.has_value())
           File.ContentsEntry->updateFileEntryBufferSize(BufSize);
@@ -649,8 +648,10 @@ FileID SourceManager::createFileIDImpl(ContentCache &File, StringRef Filename,
       }
     }
   }
-  if (!(NextLocalOffset + FileSize + 1 > NextLocalOffset &&
-        NextLocalOffset + FileSize + 1 <= CurrentLoadedOffset)) {
+  // Compare the full file size before narrowing it to a source offset.
+  // The remaining space must include one extra location for EOF.
+  assert(NextLocalOffset <= CurrentLoadedOffset);
+  if (FileSize >= CurrentLoadedOffset - NextLocalOffset) {
     Diag.Report(IncludePos, diag::err_sloc_space_too_large);
     noteSLocAddressSpaceUsage(Diag);
     return FileID();
@@ -663,7 +664,7 @@ FileID SourceManager::createFileIDImpl(ContentCache &File, StringRef Filename,
   LastLookupStartOffset = NextLocalOffset;
   // We do a +1 here because we want a SourceLocation that means "the end of the
   // file", e.g. for the "no newline at the end of the file" diagnostic.
-  NextLocalOffset += FileSize + 1;
+  NextLocalOffset += static_cast<SourceLocation::UIntTy>(FileSize + 1);
   LastLookupEndOffset = NextLocalOffset;
   updateSlocUsageStats();
 

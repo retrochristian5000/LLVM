@@ -26,6 +26,7 @@
 #include "gmock/gmock.h"
 #include "gtest/gtest.h"
 #include <cstddef>
+#include <limits>
 
 using namespace clang;
 using ::testing::IsEmpty;
@@ -71,6 +72,28 @@ protected:
   std::shared_ptr<TargetOptions> TargetOpts;
   IntrusiveRefCntPtr<TargetInfo> Target;
 };
+
+TEST_F(SourceManagerTest, RejectsOversizedFileBeforeAllocatingSourceOffsets) {
+  if (std::numeric_limits<off_t>::digits <= 32)
+    GTEST_SKIP() << "Requires file sizes beyond 4 GiB";
+
+  // Only the size is needed: the source manager must reject the file without
+  // loading or allocating a buffer for it.
+  constexpr uint64_t LargeSize = (1ULL << 32) + 17;
+  FileEntryRef File = FileMgr.getVirtualFileRef(
+      "large.cc", static_cast<off_t>(LargeSize), /*ModificationTime=*/0);
+  const auto InitialOffset = SourceMgr.getNextLocalOffset();
+
+  EXPECT_TRUE(
+      SourceMgr.createFileID(File, SourceLocation(), SrcMgr::C_User).isInvalid());
+  EXPECT_TRUE(Diags.hasErrorOccurred());
+  EXPECT_EQ(InitialOffset, SourceMgr.getNextLocalOffset());
+
+  FileEntryRef Small = FileMgr.getVirtualFileRef("small.cc", 17, 0);
+  EXPECT_TRUE(
+      SourceMgr.createFileID(Small, SourceLocation(), SrcMgr::C_User).isValid());
+  EXPECT_EQ(InitialOffset + 18, SourceMgr.getNextLocalOffset());
+}
 
 TEST_F(SourceManagerTest, isInMemoryBuffersNoSourceLocationInfo) {
   // Check for invalid source location for each method

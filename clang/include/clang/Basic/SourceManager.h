@@ -52,6 +52,7 @@
 #include "llvm/Support/MemoryBuffer.h"
 #include <cassert>
 #include <cstddef>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -227,7 +228,7 @@ public:
   /// This can be the size of the source file or the size of an
   /// arbitrary scratch buffer.  If the ContentCache encapsulates a source
   /// file this size is retrieved from the file's FileEntry.
-  unsigned getSize() const;
+  uint64_t getSize() const;
 
   /// Returns the number of bytes actually mapped for this
   /// ContentCache.
