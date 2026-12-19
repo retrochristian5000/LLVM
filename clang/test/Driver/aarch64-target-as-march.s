@@ -53,3 +53,18 @@
 
 // INVALID-ARCH-1: error: unsupported argument 'all' to option '-march='
 // INVALID-ARCH-2: error: unsupported argument 'foobar' to option '-march='
+
+/// An explicitly empty final value is not an absent assembler override.
+// RUN: not %clang --target=arm64e-apple-macosx15.2 -### -c -x assembler -Wa,-march= %s 2>&1 | FileCheck %s --check-prefix=EMPTY
+// RUN: not %clang --target=arm64e-apple-macosx15.2 -### -c -x assembler -Wa,-march=armv8.3-a,-march= %s 2>&1 | FileCheck %s --check-prefix=EMPTY
+// RUN: not %clang --target=arm64e-apple-macosx15.2 -### -c -x assembler-with-cpp -Xassembler -march= %s 2>&1 | FileCheck %s --check-prefix=EMPTY
+// EMPTY: error: unsupported argument '' to option '-march='
+
+/// A valid assembler override does not own a later tuning diagnostic.
+// RUN: not %clang --target=arm64e-apple-macosx15.2 -### -c -x assembler -Wa,-march=armv8.3-a -mtune=invalid-tune %s 2>&1 | FileCheck %s --check-prefix=INVALID-TUNE
+// INVALID-TUNE: error: unsupported argument 'invalid-tune' to option '-mtune='
+
+/// Preserve assembler precedence and the arm64e triple for a valid override.
+// RUN: %clang --target=arm64e-apple-macosx15.2 -### -c -x assembler -Wa,-march=,-march=armv8.3-a %s 2>&1 | FileCheck %s --check-prefix=ARM64E
+// ARM64E: "-cc1as" "-triple" "arm64e-apple-macosx15.2.0"
+// ARM64E-SAME: "-target-feature" "+v8.3a"

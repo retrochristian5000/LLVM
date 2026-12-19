@@ -259,7 +259,7 @@ void aarch64::getAArch64TargetFeatures(const Driver &D,
   Arg *A = nullptr;
   bool success = true;
   std::optional<std::string> InvalidArg;
-  llvm::StringRef WaMArch;
+  std::optional<StringRef> WaMArch;
   llvm::AArch64::ExtensionSet Extensions;
   if (ForAS)
     for (const auto *A :
@@ -270,8 +270,8 @@ void aarch64::getAArch64TargetFeatures(const Driver &D,
   // Call getAArch64ArchFeaturesFromMarch only if "-Wa,-march=" or
   // "-Xassembler -march" is detected. Otherwise it may return false
   // and causes Clang to error out.
-  if (!WaMArch.empty())
-    success = getAArch64ArchFeaturesFromMarch(D, WaMArch, Args, Extensions,
+  if (WaMArch)
+    success = getAArch64ArchFeaturesFromMarch(D, *WaMArch, Args, Extensions,
                                               InvalidArg);
   else if ((A = Args.getLastArg(options::OPT_march_EQ)))
     success = getAArch64ArchFeaturesFromMarch(D, A->getValue(), Args,
@@ -324,12 +324,10 @@ void aarch64::getAArch64TargetFeatures(const Driver &D,
 
   if (!success) {
     auto Diag = D.Diag(diag::err_drv_unsupported_option_argument);
-    // If "-Wa,-march=" is used, 'WaMArch' will contain the argument's value,
-    // while 'A' is uninitialized. Only dereference 'A' in the other case.
-    if (!WaMArch.empty() && InvalidArg)
-      Diag << "-march=" << *InvalidArg;
-    else if (!WaMArch.empty())
-      Diag << "-march=" << WaMArch;
+    // A forwarded -march has no standalone Arg. If a later -mtune or -mcpu
+    // validation failed instead, use that option's spelling for the error.
+    if (WaMArch && !A)
+      Diag << "-march=" << (InvalidArg ? StringRef(*InvalidArg) : *WaMArch);
     else if (!InvalidArg)
       Diag << A->getSpelling() << A->getValue();
     else
@@ -356,8 +354,8 @@ void aarch64::getAArch64TargetFeatures(const Driver &D,
 
     if (!HasArm64eArch || !HasPAuth) {
       auto Diag = D.Diag(diag::err_drv_unsupported_option_argument);
-      if (!WaMArch.empty()) {
-        Diag << "-march=" << WaMArch;
+      if (WaMArch) {
+        Diag << "-march=" << *WaMArch;
       } else if (const Arg *MArch =
                      Args.getLastArg(options::OPT_march_EQ)) {
         Diag << MArch->getSpelling() << MArch->getValue();
