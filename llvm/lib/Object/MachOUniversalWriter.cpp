@@ -237,20 +237,20 @@ Expected<Slice> Slice::create(const IRObjectFile &IRO, uint32_t Align) {
 }
 
 template <typename FatArchTy> struct FatArchTraits {
-  static const uint64_t OffsetLimit;
+  static const uint64_t FieldLimit;
   static const std::string StructName;
   static const uint8_t BitCount;
 };
 
 template <> struct FatArchTraits<MachO::fat_arch> {
-  static const uint64_t OffsetLimit = UINT32_MAX;
+  static const uint64_t FieldLimit = UINT32_MAX;
   static const std::string StructName;
   static const uint8_t BitCount = 32;
 };
 const std::string FatArchTraits<MachO::fat_arch>::StructName = "fat_arch";
 
 template <> struct FatArchTraits<MachO::fat_arch_64> {
-  static const uint64_t OffsetLimit = UINT64_MAX;
+  static const uint64_t FieldLimit = UINT64_MAX;
   static const std::string StructName;
   static const uint8_t BitCount = 64;
 };
@@ -265,7 +265,7 @@ buildFatArchList(ArrayRef<Slice> Slices) {
 
   for (const auto &S : Slices) {
     Offset = alignTo(Offset, 1ull << S.getP2Alignment());
-    if (Offset > FatArchTraits<FatArchTy>::OffsetLimit)
+    if (Offset > FatArchTraits<FatArchTy>::FieldLimit)
       return createStringError(
           std::errc::invalid_argument,
           ("fat file too large to be created because the offset field in the "
@@ -277,11 +277,25 @@ buildFatArchList(ArrayRef<Slice> Slices) {
               .str()
               .c_str());
 
+    const uint64_t SliceSize =
+        S.getBinary()->getMemoryBufferRef().getBufferSize();
+    if (SliceSize > FatArchTraits<FatArchTy>::FieldLimit)
+      return createStringError(
+          std::errc::invalid_argument,
+          ("fat file too large to be created because the size field in the "
+           "struct " +
+           Twine(FatArchTraits<FatArchTy>::StructName) + " is only " +
+           Twine(FatArchTraits<FatArchTy>::BitCount) + "-bits and the size " +
+           Twine(SliceSize) + " for " + S.getBinary()->getFileName() +
+           " for architecture " + S.getArchString() + " exceeds that.")
+              .str()
+              .c_str());
+
     FatArchTy FatArch = {};
     FatArch.cputype = S.getCPUType();
     FatArch.cpusubtype = S.getCPUSubType();
     FatArch.offset = Offset;
-    FatArch.size = S.getBinary()->getMemoryBufferRef().getBufferSize();
+    FatArch.size = SliceSize;
     FatArch.align = S.getP2Alignment();
     Offset += FatArch.size;
     FatArchList.push_back(FatArch);
