@@ -360,8 +360,13 @@ bool AArch64::ExtensionSet::applyHostFeatures(
   // explicitly unavailable prerequisite (e.g. SME2 and SME).
   for (ArchExtKind E : Available)
     enable(E);
-  for (ArchExtKind E : Unavailable)
+  for (ArchExtKind E : Unavailable) {
+    // A backend architecture feature can imply an extension that is absent
+    // from the CPU's explicit defaults. Preserve the host's negative report
+    // in the emitted feature list even if disable() has no local bit to clear.
+    Touched.set(E);
     disable(E);
+  }
   return true;
 }
 

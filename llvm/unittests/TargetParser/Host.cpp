@@ -7,6 +7,7 @@
 //===----------------------------------------------------------------------===//
 
 #include "llvm/TargetParser/Host.h"
+#include "llvm/ADT/STLExtras.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Config/config.h"
 #include "llvm/Support/FileSystem.h"
@@ -739,6 +740,38 @@ TEST(getDarwinHostCPUFeatures, A18ProUnavailablePrerequisiteWins) {
     EXPECT_TRUE(Extensions.Enabled.test(SME->ID));
     EXPECT_TRUE(Extensions.Enabled.test(SME2->ID));
   }
+}
+
+TEST(getDarwinHostCPUFeatures, A18ProEmitsAbsentArchitectureImpliedFeature) {
+  const auto CPU = AArch64::parseCpu("apple-a18-pro");
+  const auto LSE2 = AArch64::targetFeatureToExtension("+lse2");
+  ASSERT_TRUE(CPU);
+  ASSERT_TRUE(LSE2);
+
+  AArch64::ExtensionSet Extensions;
+  Extensions.addCPUDefaults(*CPU);
+  // A18 Pro advertises v9.2-A, which can imply LSE2 in the backend, but
+  // LSE2 isn't in the CPU's explicit extension list.
+  ASSERT_FALSE(Extensions.Enabled.test(LSE2->ID));
+  std::vector<StringRef> Flags;
+  Extensions.toLLVMFeatureList(Flags);
+  EXPECT_TRUE(llvm::is_contained(Flags, "+v9.2a"));
+  EXPECT_FALSE(llvm::is_contained(Flags, "-lse2"));
+
+  StringMap<bool> Features;
+  Features["lse2"] = false;
+  ASSERT_TRUE(Extensions.applyHostFeatures(Features));
+  Flags.clear();
+  Extensions.toLLVMFeatureList(Flags);
+  EXPECT_TRUE(llvm::is_contained(Flags, "+v9.2a"));
+  EXPECT_TRUE(llvm::is_contained(Flags, "-lse2"));
+
+  // Later explicit enabling still takes precedence over the OS report.
+  Extensions.enable(LSE2->ID);
+  Flags.clear();
+  Extensions.toLLVMFeatureList(Flags);
+  EXPECT_TRUE(llvm::is_contained(Flags, "+lse2"));
+  EXPECT_FALSE(llvm::is_contained(Flags, "-lse2"));
 }
 
 TEST(getDarwinHostCPUFeatures, A18ProOptionalSMEArithmetic) {
