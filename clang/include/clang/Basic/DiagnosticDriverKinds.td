@@ -325,6 +325,8 @@ def err_drv_cannot_read_config_file : Error<
 def err_drv_arg_requires_bitcode_input: Error<
   "option '%0' requires input to be LLVM bitcode">;
 
+def err_drv_darwin_m68k_link
+  : Error<"the Darwin Mach-O linker does not support m68k target '%0'">;
 def err_target_unsupported_arch
   : Error<"the target architecture '%0' is not supported by the target '%1'">;
 def err_cpu_unsupported_isa

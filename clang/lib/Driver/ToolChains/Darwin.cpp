@@ -632,6 +632,15 @@ void darwin::Linker::ConstructJob(Compilation &C, const JobAction &JA,
                                   const InputInfoList &Inputs,
                                   const ArgList &Args,
                                   const char *LinkingOutput) const {
+  const llvm::Triple &Triple = getToolChain().getTriple();
+  if (Triple.getArch() == llvm::Triple::m68k) {
+    // M68k object emission uses ELF, not the Darwin Mach-O linker. Leave
+    // compile-only jobs available for external Classic Mac toolchains.
+    getToolChain().getDriver().Diag(diag::err_drv_darwin_m68k_link)
+        << Triple.str();
+    return;
+  }
+
   assert((Output.getType() == types::TY_Image ||
           Output.getType() == types::TY_Object) &&
          "Invalid linker output type.");
@@ -654,7 +663,6 @@ void darwin::Linker::ConstructJob(Compilation &C, const JobAction &JA,
       Args.MakeArgString(getToolChain().GetLinkerPath(&LinkerIsLLD));
 
   // Newer triples always use -platform-version.
-  llvm::Triple Triple = getToolChain().getTriple();
   bool UsePlatformVersion = Triple.isXROS() || Triple.isOSFirmware();
 
   // I'm not sure why this particular decomposition exists in gcc, but
