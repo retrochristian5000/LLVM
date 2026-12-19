@@ -467,6 +467,10 @@ static ProcessInfo WaitForProgram(const ProcessInfo &PI,
     uint64_t PeakMemory = 0;
 #if !defined(__HAIKU__) && !defined(__MVS__)
     PeakMemory = static_cast<uint64_t>(Info.ru_maxrss);
+#if defined(__APPLE__)
+    // Darwin wait4 reports bytes; ProcessStatistics uses KiB.
+    PeakMemory /= 1024;
+#endif
 #endif
     *ProcStat = ProcessStatistics{UserT + KernelT, UserT, PeakMemory};
   }

@@ -26,6 +26,7 @@ extern char **environ;
 
 #if defined(LLVM_ON_UNIX)
 #include <signal.h>
+#include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
 void sleep_for(unsigned int seconds) {
@@ -588,6 +589,42 @@ TEST_F(ProgramEnvTest, TestExecuteAndWaitStatistics) {
   ASSERT_GE(ProcStat->UserTime, std::chrono::microseconds(0));
   ASSERT_GE(ProcStat->TotalTime, ProcStat->UserTime);
 }
+
+#if defined(__APPLE__) || defined(__linux__)
+TEST_F(ProgramEnvTest, PeakMemoryUsesKiB) {
+  if (getenv("LLVM_PROGRAM_TEST_PEAK_MEMORY")) {
+    auto Shell = findProgramByName("sh");
+    ASSERT_TRUE(Shell);
+    std::optional<ProcessStatistics> Stats;
+    std::string Error;
+    ASSERT_EQ(0, ExecuteAndWait(*Shell, {*Shell, "-c", "exit 0"}, std::nullopt,
+                                {}, 0, 0, &Error, nullptr, &Stats))
+        << Error;
+    ASSERT_TRUE(Stats);
+
+    // This isolated process has only one child, so cumulative child peak RSS
+    // is the native peak of the same child that ExecuteAndWait reaped.
+    struct rusage NativeUsage = {};
+    ASSERT_EQ(0, getrusage(RUSAGE_CHILDREN, &NativeUsage));
+    ASSERT_GT(NativeUsage.ru_maxrss, 0);
+    uint64_t ExpectedKiB = static_cast<uint64_t>(NativeUsage.ru_maxrss);
+#if defined(__APPLE__)
+    ExpectedKiB /= 1024;
+#endif
+    EXPECT_EQ(ExpectedKiB, Stats->PeakMemory);
+    return;
+  }
+
+  const std::string Executable =
+      sys::fs::getMainExecutable(TestMainArgv0, &ProgramTestStringArg1);
+  addEnvVar("LLVM_PROGRAM_TEST_PEAK_MEMORY=1");
+  const StringRef Args[] = {
+      Executable, "--gtest_filter=ProgramEnvTest.PeakMemoryUsesKiB"};
+  std::string Error;
+  ASSERT_EQ(0, ExecuteAndWait(Executable, Args, getEnviron(), {}, 0, 0, &Error))
+      << Error;
+}
+#endif
 
 TEST_F(ProgramEnvTest, TestLockFile) {
   using namespace llvm::sys;
