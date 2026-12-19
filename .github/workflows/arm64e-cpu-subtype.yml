@@ -51,7 +51,7 @@ jobs:
             -DLLVM_ENABLE_ASSERTIONS=ON \
             -DLLVM_INCLUDE_TESTS=ON
       - name: Build focused tools
-        run: ninja -C build-arm64e-subtype clang lld llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-as llvm-nm llvm-lipo yaml2obj split-file FileCheck
+        run: ninja -C build-arm64e-subtype clang lld llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-as llvm-nm llvm-lipo yaml2obj split-file FileCheck count not llvm-config
       - name: Run ARM64e ABI regressions
         run: |
           build-arm64e-subtype/bin/llvm-lit -sv \
