@@ -17,6 +17,7 @@
 #include "llvm/Support/DataTypes.h"
 #include "llvm/Support/MathExtras.h"
 #include <cassert>
+#include <type_traits>
 
 namespace llvm {
 
@@ -30,10 +31,11 @@ template <typename T, typename U = void> struct HasPointerLikeTypeTraits {
   static const bool value = false;
 };
 
-// sizeof(T) is valid only for a complete T.
+// Both T and its traits must be complete.
 template <typename T>
 struct HasPointerLikeTypeTraits<
-    T, decltype((sizeof(PointerLikeTypeTraits<T>) + sizeof(T)), void())> {
+    T, std::void_t<decltype(sizeof(PointerLikeTypeTraits<T>)),
+                   decltype(sizeof(T))>> {
   static const bool value = true;
 };
 

@@ -18,6 +18,19 @@
 
 using namespace llvm;
 
+namespace {
+struct IncompleteWithTraits;
+struct CompleteWithTraits {};
+} // namespace
+
+namespace llvm {
+template <> struct PointerLikeTypeTraits<IncompleteWithTraits> {};
+template <> struct PointerLikeTypeTraits<CompleteWithTraits> {};
+} // namespace llvm
+
+static_assert(!detail::HasPointerLikeTypeTraits<IncompleteWithTraits>::value);
+static_assert(detail::HasPointerLikeTypeTraits<CompleteWithTraits>::value);
+
 TEST(ReverseIterationTest, DenseMapTest1) {
   static_assert(detail::IsPointerLike<int *>::value,
                 "int * is pointer-like");
