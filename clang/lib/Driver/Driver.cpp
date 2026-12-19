@@ -2442,7 +2442,7 @@ int Driver::ExecuteCompilation(
     if (!FailingCommand->getCreator().hasGoodDiagnostics() || CommandRes != 1) {
       // FIXME: See FIXME above regarding result code interpretation.
 #if LLVM_ON_UNIX
-      if (FailingCommand->getRecoveredSignal() || CommandRes == -2)
+      if (FailingCommand->getTerminatingSignal() || CommandRes == -2)
 #else
       if (CommandRes < 0)
 #endif

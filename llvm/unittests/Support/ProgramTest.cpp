@@ -376,6 +376,31 @@ TEST_F(ProgramEnvTest, TestExecuteNoWaitDetached) {
 #endif
 }
 
+#if defined(LLVM_ON_UNIX) && !defined(__Fuchsia__)
+TEST_F(ProgramEnvTest, ExecuteAndWaitReportsChildSignalSeparately) {
+  auto Shell = findProgramByName("sh");
+  if (!Shell)
+    GTEST_SKIP() << "POSIX shell unavailable";
+
+  std::string Error;
+  bool FailedToExecute = false;
+  int Signal = -1;
+  EXPECT_EQ(-2, ExecuteAndWaitWithSignal(
+                    *Shell, {*Shell, "-c", "kill -KILL $$"}, Signal,
+                    getEnviron(), {}, 0, 0, &Error, &FailedToExecute));
+  EXPECT_FALSE(FailedToExecute);
+  EXPECT_EQ(SIGKILL, Signal);
+
+  Error.clear();
+  EXPECT_EQ(143, ExecuteAndWaitWithSignal(
+                     *Shell, {*Shell, "-c", "exit 143"}, Signal,
+                     getEnviron(), {}, 0, 0, &Error, &FailedToExecute));
+  EXPECT_FALSE(FailedToExecute);
+  EXPECT_TRUE(Error.empty());
+  EXPECT_EQ(0, Signal);
+}
+#endif
+
 TEST_F(ProgramEnvTest, TestExecuteAndWaitTimeout) {
   using namespace llvm::sys;
 

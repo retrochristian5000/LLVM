@@ -383,11 +383,11 @@ pid_t(llvm::sys::wait4)(pid_t pid, int *status, int options,
 }
 #endif
 
-ProcessInfo llvm::sys::Wait(const ProcessInfo &PI,
-                            std::optional<unsigned> SecondsToWait,
-                            std::string *ErrMsg,
-                            std::optional<ProcessStatistics> *ProcStat,
-                            bool Polling) {
+static ProcessInfo WaitForProgram(const ProcessInfo &PI,
+                                  std::optional<unsigned> SecondsToWait,
+                                  std::string *ErrMsg,
+                                  std::optional<ProcessStatistics> *ProcStat,
+                                  bool Polling, int &Signal) {
   struct sigaction Act, Old;
   assert(PI.Pid && "invalid pid to wait on, process not started?");
   if (ProcStat)
@@ -492,8 +492,9 @@ ProcessInfo llvm::sys::Wait(const ProcessInfo &PI,
       return WaitResult;
     }
   } else if (WIFSIGNALED(status)) {
+    Signal = WTERMSIG(status);
     if (ErrMsg) {
-      *ErrMsg = strsignal(WTERMSIG(status));
+      *ErrMsg = strsignal(Signal);
 #ifdef WCOREDUMP
       if (WCOREDUMP(status))
         *ErrMsg += " (core dumped)";

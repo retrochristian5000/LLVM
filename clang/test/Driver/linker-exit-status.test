@@ -4,6 +4,7 @@
 
 #--- check.py
 import pathlib
+import signal
 import subprocess
 import sys
 
@@ -30,3 +31,16 @@ for code in (143, 255):
         assert result.returncode == code, result
         assert f"linker command failed with exit code {code}" in result.stderr, result
         assert "PLEASE submit a bug report" not in result.stderr, result
+
+linker.write_text("#!/bin/sh\nkill -TERM $$\n")
+result = subprocess.run(
+    clang + [
+        "--target=x86_64-unknown-linux-gnu", "-nostdlib",
+        "-gen-reproducer=off", f"--ld-path={linker}", str(obj),
+        "-o", str(directory / "output"),
+    ],
+    capture_output=True,
+    text=True,
+    timeout=30,
+)
+assert result.returncode == -signal.SIGTERM, result

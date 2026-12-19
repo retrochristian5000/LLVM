@@ -142,6 +142,18 @@ LLVM_ABI int ExecuteAndWait(
                                       /// program shall run on.
 );
 
+/// Like ExecuteAndWait, with the terminating POSIX signal reported separately.
+/// Signal is zero for an ordinary exit, a launch failure, a timeout, or on
+/// Windows.
+LLVM_ABI int ExecuteAndWaitWithSignal(
+    StringRef Program, ArrayRef<StringRef> Args, int &Signal,
+    std::optional<ArrayRef<StringRef>> Env = std::nullopt,
+    ArrayRef<std::optional<StringRef>> Redirects = {}, unsigned SecondsToWait = 0,
+    unsigned MemoryLimit = 0, std::string *ErrMsg = nullptr,
+    bool *ExecutionFailed = nullptr,
+    std::optional<ProcessStatistics> *ProcStat = nullptr,
+    BitVector *AffinityMask = nullptr);
+
 /// Similar to \ref ExecuteAndWait, but returns immediately.
 /// \returns The \ref ProcessInfo of the newly launched process.
 /// \note On Microsoft Windows systems, users will need to either call

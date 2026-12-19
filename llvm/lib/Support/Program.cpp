@@ -29,6 +29,12 @@ static bool Execute(ProcessInfo &PI, StringRef Program,
                     unsigned MemoryLimit, std::string *ErrMsg,
                     BitVector *AffinityMask, bool DetachProcess);
 
+static ProcessInfo WaitForProgram(const ProcessInfo &PI,
+                                  std::optional<unsigned> SecondsToWait,
+                                  std::string *ErrMsg,
+                                  std::optional<ProcessStatistics> *ProcStat,
+                                  bool Polling, int &Signal);
+
 int sys::ExecuteAndWait(StringRef Program, ArrayRef<StringRef> Args,
                         std::optional<ArrayRef<StringRef>> Env,
                         ArrayRef<std::optional<StringRef>> Redirects,
@@ -36,15 +42,28 @@ int sys::ExecuteAndWait(StringRef Program, ArrayRef<StringRef> Args,
                         std::string *ErrMsg, bool *ExecutionFailed,
                         std::optional<ProcessStatistics> *ProcStat,
                         BitVector *AffinityMask) {
+  int Signal;
+  return ExecuteAndWaitWithSignal(Program, Args, Signal, Env, Redirects,
+                                  SecondsToWait, MemoryLimit, ErrMsg,
+                                  ExecutionFailed, ProcStat, AffinityMask);
+}
+
+int sys::ExecuteAndWaitWithSignal(
+    StringRef Program, ArrayRef<StringRef> Args, int &Signal,
+    std::optional<ArrayRef<StringRef>> Env,
+    ArrayRef<std::optional<StringRef>> Redirects, unsigned SecondsToWait,
+    unsigned MemoryLimit, std::string *ErrMsg, bool *ExecutionFailed,
+    std::optional<ProcessStatistics> *ProcStat, BitVector *AffinityMask) {
+  Signal = 0;
   assert(Redirects.empty() || Redirects.size() == 3);
   ProcessInfo PI;
   if (Execute(PI, Program, Args, Env, Redirects, MemoryLimit, ErrMsg,
               AffinityMask, /*DetachProcess=*/false)) {
     if (ExecutionFailed)
       *ExecutionFailed = false;
-    ProcessInfo Result = Wait(
+    ProcessInfo Result = WaitForProgram(
         PI, SecondsToWait == 0 ? std::nullopt : std::optional(SecondsToWait),
-        ErrMsg, ProcStat);
+        ErrMsg, ProcStat, /*Polling=*/false, Signal);
     return Result.ReturnCode;
   }
 
@@ -52,6 +71,13 @@ int sys::ExecuteAndWait(StringRef Program, ArrayRef<StringRef> Args,
     *ExecutionFailed = true;
 
   return -1;
+}
+
+ProcessInfo sys::Wait(const ProcessInfo &PI,
+                      std::optional<unsigned> SecondsToWait, std::string *ErrMsg,
+                      std::optional<ProcessStatistics> *ProcStat, bool Polling) {
+  int Signal = 0;
+  return WaitForProgram(PI, SecondsToWait, ErrMsg, ProcStat, Polling, Signal);
 }
 
 ProcessInfo sys::ExecuteNoWait(StringRef Program, ArrayRef<StringRef> Args,

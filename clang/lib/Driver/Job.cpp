@@ -324,7 +324,7 @@ void Command::PrintFileNames() const {
 
 int Command::Execute(ArrayRef<std::optional<StringRef>> Redirects,
                      std::string *ErrMsg, bool *ExecutionFailed) const {
-  RecoveredSignal = 0;
+  TerminatingSignal = 0;
   PrintFileNames();
 
   SmallVector<const char *, 128> Argv;
@@ -377,15 +377,15 @@ int Command::Execute(ArrayRef<std::optional<StringRef>> Redirects,
       else
         RedirectFilesOptional.push_back(std::nullopt);
 
-    return llvm::sys::ExecuteAndWait(Executable, Args, Env,
-                                     ArrayRef(RedirectFilesOptional),
-                                     /*secondsToWait=*/0, /*memoryLimit=*/0,
-                                     ErrMsg, ExecutionFailed, &ProcStat);
+    return llvm::sys::ExecuteAndWaitWithSignal(
+        Executable, Args, TerminatingSignal, Env, RedirectFilesOptional,
+        /*secondsToWait=*/0, /*memoryLimit=*/0, ErrMsg, ExecutionFailed,
+        &ProcStat);
   }
 
-  return llvm::sys::ExecuteAndWait(Executable, Args, Env, Redirects,
-                                   /*secondsToWait*/ 0, /*memoryLimit*/ 0,
-                                   ErrMsg, ExecutionFailed, &ProcStat);
+  return llvm::sys::ExecuteAndWaitWithSignal(
+      Executable, Args, TerminatingSignal, Env, Redirects, /*secondsToWait=*/0,
+      /*memoryLimit=*/0, ErrMsg, ExecutionFailed, &ProcStat);
 }
 
 CC1Command::CC1Command(const Action &Source, const Tool &Creator,
@@ -438,12 +438,12 @@ int CC1Command::Execute(ArrayRef<std::optional<StringRef>> Redirects,
   const void *PrettyState = llvm::SavePrettyStackState();
   const Driver &D = getCreator().getToolChain().getDriver();
 
-  RecoveredSignal = 0;
+  TerminatingSignal = 0;
   int R = 0;
   // Enter ExecuteCC1Tool() instead of starting up a new process
   if (!CRC.RunSafely([&]() { R = D.CC1Main(Argv); })) {
     llvm::RestorePrettyStackState(PrettyState);
-    RecoveredSignal = CRC.getSignal();
+    TerminatingSignal = CRC.getSignal();
     return CRC.RetCode;
   }
   return R;

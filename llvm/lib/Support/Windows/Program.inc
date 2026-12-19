@@ -413,11 +413,11 @@ ErrorOr<std::wstring> sys::flattenWindowsCommandLine(ArrayRef<StringRef> Args) {
   return std::wstring(CommandUtf16.begin(), CommandUtf16.end());
 }
 
-ProcessInfo sys::Wait(const ProcessInfo &PI,
-                      std::optional<unsigned> SecondsToWait,
-                      std::string *ErrMsg,
-                      std::optional<ProcessStatistics> *ProcStat,
-                      bool Polling) {
+static ProcessInfo WaitForProgram(const ProcessInfo &PI,
+                                  std::optional<unsigned> SecondsToWait,
+                                  std::string *ErrMsg,
+                                  std::optional<ProcessStatistics> *ProcStat,
+                                  bool Polling, int & /*Signal*/) {
   assert(PI.Pid && "invalid pid to wait on, process not started?");
   assert((PI.Process && PI.Process != INVALID_HANDLE_VALUE) &&
          "invalid process handle to wait on, process not started?");

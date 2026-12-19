@@ -429,7 +429,7 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
 #endif
 #if LLVM_ON_UNIX
       // An external tool can explicitly exit with the same status as a signal.
-      const int Signal = FailingCommand->getRecoveredSignal();
+      const int Signal = FailingCommand->getTerminatingSignal();
       IsCrash |= Signal != 0 && Signal != SIGPIPE;
 #endif
       CommandStatus =
@@ -468,11 +468,11 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
 #endif
 
 #if LLVM_ON_UNIX
-  int Signal = FailingCommand ? FailingCommand->getRecoveredSignal() : 0;
-  // ExecuteAndWait still reports a child signal as -2 without its number.
-  if (CommandRes == -2)
-    Signal = SIGABRT;
-  if (Signal && Signal != SIGPIPE) {
+  const int Signal =
+      FailingCommand ? FailingCommand->getTerminatingSignal() : 0;
+  // Keep the existing quiet broken-pipe exit from integrated cc1; a signal
+  // observed while waiting for a child has no such exit-code translation.
+  if (Signal && (Signal != SIGPIPE || CommandRes == -2)) {
     // Restore the handlers underneath integrated CC1 recovery before
     // unregistering LLVM's own signal handlers and re-raising the signal.
     llvm::CrashRecoveryContext::Disable();
