@@ -49,6 +49,7 @@
 #include "llvm/Support/CodeGen.h"
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
+#include "llvm/Support/Error.h"
 #include "llvm/Support/IOSandbox.h"
 #include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/PrettyStackTrace.h"
@@ -1261,9 +1262,8 @@ void EmitAssemblyHelper::RunCodegenPipeline(
 void EmitAssemblyHelper::RunCodegenPipelineLegacy(
     BackendAction Action, std::unique_ptr<raw_pwrite_stream> &OS,
     std::unique_ptr<llvm::ToolOutputFile> &DwoOS, CodeGenFileType CGFT) {
-  // We still use the legacy PM to run the codegen pipeline since the new PM
-  // does not work with the codegen pipeline.
-  // FIXME: make the new PM work with the codegen pipeline.
+  // The legacy pipeline remains the default while targets migrate to the new
+  // code generation pass manager.
   legacy::PassManager CodeGenPasses;
 
   CodeGenPasses.add(
@@ -1321,11 +1321,11 @@ void EmitAssemblyHelper::RunCodegenPipelineNewPM(
 
   MAM.registerPass([&] { return MachineModuleAnalysis(MMI); });
 
-  Error BuildPipelineError =
-      TM->buildCodeGenPipeline(MPM, MAM, *OS, DwoOS ? &DwoOS->os() : nullptr,
-                               CGFT, Opt, MMI.getContext(), &PIC);
-  if (BuildPipelineError) {
-    Diags.Report(diag::err_fe_unable_to_interface_with_target);
+  if (Error E =
+          TM->buildCodeGenPipeline(MPM, MAM, *OS, DwoOS ? &DwoOS->os() : nullptr,
+                                   CGFT, Opt, MMI.getContext(), &PIC)) {
+    Diags.Report(diag::err_fe_unable_to_build_codegen_pipeline)
+        << toString(std::move(E));
     return;
   }
 
@@ -1366,6 +1366,8 @@ void EmitAssemblyHelper::emitAssembly(BackendAction Action,
   RunOptimizationPipeline(Action, OS, ThinLinkOS, BC);
   RunCodegenPipeline(Action, OS, DwoOS);
 
+  if (Diags.hasErrorOccurred())
+    return;
   if (ThinLinkOS)
     ThinLinkOS->keep();
   if (DwoOS)
