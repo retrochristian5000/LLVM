@@ -1,0 +1,44 @@
+name: WHP macOS crash-recovery QoS
+
+on:
+  push:
+    branches: [main]
+    paths: &qos_paths
+      - 'llvm/lib/Support/CrashRecoveryContext.cpp'
+      - 'llvm/unittests/Support/CrashRecoveryTest.cpp'
+      - '.github/workflows/native-macos-crash-recovery-qos.yml'
+  pull_request:
+    paths: *qos_paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  support-qos:
+    runs-on: macos-15
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            llvm
+            cmake
+            third-party
+      - name: Build LLVM Support tests
+        run: |
+          cmake -S llvm -B build-qos -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_TARGETS_TO_BUILD=AArch64 -DLLVM_INCLUDE_TESTS=ON \
+            -DLLVM_BUILD_TOOLS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF
+          cmake --build build-qos --target SupportTests --parallel 3
+      - name: Check inheritance of native background QoS
+        shell: bash
+        run: |
+          set -euo pipefail
+          support_tests="$(find build-qos -name SupportTests -type f -print)"
+          test -x "$support_tests"
+          "$support_tests" --gtest_filter=CrashRecoveryTest.InheritsRequestedBackgroundQoS \
+            | tee qos-test.log
+          grep -F '[       OK ] CrashRecoveryTest.InheritsRequestedBackgroundQoS' qos-test.log

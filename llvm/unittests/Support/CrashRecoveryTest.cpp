@@ -17,6 +17,7 @@
 #include "llvm/Support/Program.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/raw_ostream.h"
+#include "llvm/Support/thread.h"
 #include "llvm/TargetParser/Host.h"
 #include "llvm/TargetParser/Triple.h"
 #include "gtest/gtest.h"
@@ -32,11 +33,45 @@
 #include <stdlib.h>
 #if LLVM_ENABLE_THREADS
 #include <pthread.h>
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
 #endif
 #endif
 
 using namespace llvm;
 using namespace llvm::sys;
+
+#if defined(__APPLE__) && LLVM_ENABLE_THREADS
+TEST(CrashRecoveryTest, InheritsRequestedBackgroundQoS) {
+  constexpr int BackgroundOffset = -3;
+  int SetResult = 0;
+  int GetResult = -1;
+  qos_class_t WorkerQoS = QOS_CLASS_UNSPECIFIED;
+  int WorkerOffset = 0;
+  bool Ran = false;
+
+  // Use a dedicated caller so changing QoS cannot affect other unit tests.
+  llvm::thread Caller([&] {
+    SetResult = pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND,
+                                             BackgroundOffset);
+    if (SetResult != 0)
+      return;
+    Ran = CrashRecoveryContext().RunSafelyOnThread([&] {
+      GetResult = pthread_get_qos_class_np(pthread_self(), &WorkerQoS,
+                                          &WorkerOffset);
+    });
+  });
+  Caller.join();
+
+  if (SetResult != 0)
+    GTEST_SKIP() << "Could not set the test caller's QoS: " << SetResult;
+  ASSERT_TRUE(Ran);
+  ASSERT_EQ(0, GetResult);
+  EXPECT_EQ(QOS_CLASS_BACKGROUND, WorkerQoS);
+  EXPECT_EQ(BackgroundOffset, WorkerOffset);
+}
+#endif
 
 static int GlobalInt = 0;
 static void nullDeref() { *(volatile int *)0x10 = 0; }

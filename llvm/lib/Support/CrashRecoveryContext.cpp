@@ -14,9 +14,14 @@
 #include "llvm/Support/thread.h"
 #include <cassert>
 #include <mutex>
+#include <optional>
 #include <setjmp.h>
 #ifdef __APPLE__
 #include <sys/resource.h>
+#if LLVM_ENABLE_THREADS
+#include <pthread.h>
+#include <pthread/qos.h>
+#endif
 #endif
 
 using namespace llvm;
@@ -545,26 +550,47 @@ bool CrashRecoveryContext::throwIfCrash(int RetCode) {
   return true;
 }
 
-// FIXME: Portability.
-static void setThreadBackgroundPriority() {
-#ifdef __APPLE__
-  setpriority(PRIO_DARWIN_THREAD, 0, PRIO_DARWIN_BG);
-#endif
-}
-
-static bool hasThreadBackgroundPriority() {
-#ifdef __APPLE__
-  return getpriority(PRIO_DARWIN_THREAD, 0) == 1;
-#else
-  return false;
-#endif
-}
-
 namespace {
+struct ThreadBackgroundPriority {
+  bool Legacy = false;
+  std::optional<int> QoSRelativePriority;
+};
+
+static ThreadBackgroundPriority getThreadBackgroundPriority() {
+#ifdef __APPLE__
+#if LLVM_ENABLE_THREADS
+  qos_class_t QoS = QOS_CLASS_UNSPECIFIED;
+  int RelativePriority = 0;
+  if (pthread_get_qos_class_np(pthread_self(), &QoS, &RelativePriority) == 0 &&
+      QoS == QOS_CLASS_BACKGROUND)
+    return {false, RelativePriority};
+#endif
+  // Older callers may still explicitly request Darwin thread backgrounding.
+  return {getpriority(PRIO_DARWIN_THREAD, 0) == 1, std::nullopt};
+#else
+  return {};
+#endif
+}
+
+static void setThreadBackgroundPriority(const ThreadBackgroundPriority &P) {
+#ifdef __APPLE__
+#if LLVM_ENABLE_THREADS
+  if (P.QoSRelativePriority &&
+      pthread_set_qos_class_self_np(QOS_CLASS_BACKGROUND,
+                                    *P.QoSRelativePriority) == 0)
+    return;
+#endif
+  if (P.Legacy || P.QoSRelativePriority)
+    setpriority(PRIO_DARWIN_THREAD, 0, PRIO_DARWIN_BG);
+#else
+  (void)P;
+#endif
+}
+
 struct RunSafelyOnThreadInfo {
   function_ref<void()> Fn;
   CrashRecoveryContext *CRC;
-  bool UseBackgroundPriority;
+  ThreadBackgroundPriority BackgroundPriority;
   bool Result;
 };
 } // namespace
@@ -573,15 +599,13 @@ static void RunSafelyOnThread_Dispatch(void *UserData) {
   RunSafelyOnThreadInfo *Info =
     reinterpret_cast<RunSafelyOnThreadInfo*>(UserData);
 
-  if (Info->UseBackgroundPriority)
-    setThreadBackgroundPriority();
+  setThreadBackgroundPriority(Info->BackgroundPriority);
 
   Info->Result = Info->CRC->RunSafely(Info->Fn);
 }
 bool CrashRecoveryContext::RunSafelyOnThread(function_ref<void()> Fn,
                                              unsigned RequestedStackSize) {
-  bool UseBackgroundPriority = hasThreadBackgroundPriority();
-  RunSafelyOnThreadInfo Info = { Fn, this, UseBackgroundPriority, false };
+  RunSafelyOnThreadInfo Info = {Fn, this, getThreadBackgroundPriority(), false};
   llvm::thread Thread(RequestedStackSize == 0
                           ? std::nullopt
                           : std::optional<unsigned>(RequestedStackSize),
