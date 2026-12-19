@@ -23,11 +23,11 @@ static void *thread_entry(void *payload) {
   return payload;
 }
 
-// EIR: @thread_entry.ptrauth = private constant
+// Signed pointers are ptrauth constants, not separate .ptrauth globals.
 // EIR: @tls_counter = thread_local global
 // EIR-LABEL: define{{.*}} i32 @spawn(
-// EIR: call i32 @pthread_create({{.*}}ptr noundef @thread_entry.ptrauth,
-// AIR-NOT: @thread_entry.ptrauth
+// EIR: call i32 @pthread_create({{.*}}ptr noundef ptrauth (ptr @thread_entry, i32 0),
+// AIR-NOT: ptrauth (ptr @thread_entry
 // AIR: @tls_counter = thread_local global
 // AIR-LABEL: define{{.*}} i32 @spawn(
 // AIR: call i32 @pthread_create({{.*}}ptr noundef @thread_entry,
@@ -74,9 +74,11 @@ unsigned long bump_shared(void) {
 // ordering. Atomic memory operations must not strip the function signature;
 // the eventual call must authenticate the loaded callback.
 // EIR-LABEL: define void @publish_start(
-// EIR: store atomic i64 {{.*}}, ptr @published_start release
+// EIR: store ptr ptrauth (ptr @thread_entry, i32 0), ptr
+// EIR: store atomic ptr {{.*}}, ptr @published_start release
 // AIR-LABEL: define void @publish_start(
-// AIR: store atomic i64 {{.*}}, ptr @published_start release
+// AIR-NOT: ptrauth
+// AIR: store atomic ptr {{.*}}, ptr @published_start release
 // EASM-LABEL: _publish_start:
 // EASM: paciza x{{[0-9]+}}
 // EASM: stlr x{{[0-9]+}}, [x{{[0-9]+}}]
@@ -89,10 +91,10 @@ void publish_start(void) {
 }
 
 // EIR-LABEL: define{{.*}} ptr @invoke_start(
-// EIR: load atomic i64, ptr @published_start acquire
+// EIR: load atomic ptr, ptr @published_start acquire
 // EIR: call ptr %{{.*}}(ptr noundef %{{.*}}) [ "ptrauth"(i32 0, i64 0) ]
 // AIR-LABEL: define{{.*}} ptr @invoke_start(
-// AIR: load atomic i64, ptr @published_start acquire
+// AIR: load atomic ptr, ptr @published_start acquire
 // AIR: call ptr %{{.*}}(ptr noundef %{{.*}})
 // AIR-NOT: "ptrauth"
 // AIR: ret ptr
