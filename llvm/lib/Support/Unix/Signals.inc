@@ -935,13 +935,13 @@ void llvm::sys::PrintStackTrace(raw_ostream &OS, int Depth) {
 #endif
   if (!depth)
     return;
-  // If "Depth" is not provided by the caller, use the return value of
-  // backtrace() for printing a symbolized stack trace.
-  if (!Depth)
-    Depth = depth;
-  if (printMarkupStackTrace(Argv0, StackTrace, Depth, OS))
+  // Apply the caller's limit to every output path, without exceeding the
+  // number of frames actually captured.
+  if (Depth > 0)
+    depth = std::min(depth, Depth);
+  if (printMarkupStackTrace(Argv0, StackTrace, depth, OS))
     return;
-  if (printSymbolizedStackTrace(Argv0, StackTrace, Depth, OS))
+  if (printSymbolizedStackTrace(Argv0, StackTrace, depth, OS))
     return;
   OS << "Stack dump without symbol names (ensure you have llvm-symbolizer in "
         "your PATH or set the environment var `LLVM_SYMBOLIZER_PATH` to point "
@@ -998,8 +998,10 @@ void llvm::sys::PrintStackTrace(raw_ostream &OS, int Depth) {
     }
     OS << '\n';
   }
-#elif defined(HAVE_BACKTRACE)
-  backtrace_symbols_fd(StackTrace, Depth, STDERR_FILENO);
+#else
+  // The caller may be collecting the trace in a file or a string stream.
+  for (int I = 0; I < depth; ++I)
+    OS << format("%-2d ", I) << format_ptr(StackTrace[I]) << '\n';
 #endif
 #endif
 #endif

@@ -6,12 +6,14 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/Config/config.h"
 #include "llvm/Config/llvm-config.h" // for LLVM_ON_UNIX
 #include "llvm/Support/CommandLine.h"
 #include "llvm/Support/Compiler.h"
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Process.h"
 #include "llvm/Support/Program.h"
 #include "llvm/Support/Signals.h"
 #include "llvm/Support/raw_ostream.h"
@@ -27,6 +29,7 @@
 
 #ifdef LLVM_ON_UNIX
 #include <signal.h>
+#include <stdlib.h>
 #if LLVM_ENABLE_THREADS
 #include <pthread.h>
 #endif
@@ -119,6 +122,38 @@ TEST(CrashRecoveryTest, DumpStackCleanup) {
   EXPECT_EQ(GlobalInt, 1);
   llvm::CrashRecoveryContext::Disable();
 }
+
+#if defined(LLVM_ON_UNIX) && !defined(__MVS__)
+TEST(CrashRecoveryTest, LimitedUnsymbolizedStackTraceUsesRequestedStream) {
+  const char *Disable = "LLVM_DISABLE_SYMBOLIZATION";
+  const char *Markup = "LLVM_ENABLE_SYMBOLIZER_MARKUP";
+  const auto OldDisable = sys::Process::GetEnv(Disable);
+  const auto OldMarkup = sys::Process::GetEnv(Markup);
+  scope_exit RestoreEnvironment([&] {
+    if (OldDisable)
+      setenv(Disable, OldDisable->c_str(), 1);
+    else
+      unsetenv(Disable);
+    if (OldMarkup)
+      setenv(Markup, OldMarkup->c_str(), 1);
+    else
+      unsetenv(Markup);
+  });
+  ASSERT_EQ(0, setenv(Disable, "1", 1));
+  ASSERT_EQ(0, unsetenv(Markup));
+
+  std::string Res;
+  llvm::raw_string_ostream Stream(Res);
+  PrintStackTrace(Stream, 1);
+  if (Res.empty())
+    GTEST_SKIP() << "No stack trace available";
+
+  StringRef Trace(Res);
+  EXPECT_TRUE(Trace.starts_with("Stack dump without symbol names"));
+  EXPECT_TRUE(Trace.contains("\n0 "));
+  EXPECT_FALSE(Trace.contains("\n1 "));
+}
+#endif
 
 TEST(CrashRecoveryTest, LimitedStackTrace) {
   // FIXME: Handle "Depth" parameter in PrintStackTrace() function
