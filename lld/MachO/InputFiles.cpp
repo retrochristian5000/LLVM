@@ -1911,15 +1911,11 @@ DylibFile::DylibFile(MemoryBufferRef mb, DylibFile *umbrella,
     return;
   }
 
-  // An arm64e image may depend on an arm64 dylib, but not the reverse:
-  // an arm64 output cannot promise the authenticated pointer/call ABI used
-  // by a versioned arm64e dylib. Matching CPU_TYPE_ARM64 alone is insufficient.
-  if (config->arch() == AK_arm64 &&
-      (hdr->cpusubtype & ~CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E) {
-    error(toString(this) +
-          ": arm64e dylib is incompatible with an arm64 output");
-    return;
-  }
+  // arm64 and arm64e dylibs link in either direction, as upstream LLD and
+  // ld64 allow. Whether they can share a process is dyld's decision: an
+  // arm64 main executable runs with pointer-authentication keys off and may
+  // load arm64e dylibs (as with the system frameworks), while an arm64e
+  // process keeps its keys on and loads only arm64e slices.
 
   // An x1 dylib needs PAuth_LR-aware frames and compatible hardware. A
   // shared CPU type alone does not make it safe to import into an older image.
@@ -1939,10 +1935,10 @@ DylibFile::DylibFile(MemoryBufferRef mb, DylibFile *umbrella,
     return;
   }
 
-  // The current Mach-O writer emits only arm64e versioned user ptrauth ABI 0.
-  // Preserve the existing arm64/arm64e dylib compatibility rules, but do not
-  // silently accept a different pointer-authentication ABI from a binary.
-  if (hdr->cputype == CPU_TYPE_ARM64 &&
+  // The current Mach-O writer emits only arm64e versioned user ptrauth ABI 0,
+  // so an arm64e output must not import a different pointer-authentication
+  // ABI. An arm64 output signs nothing and is unaffected by the version.
+  if (config->arch() == AK_arm64e && hdr->cputype == CPU_TYPE_ARM64 &&
       (hdr->cpusubtype & ~CPU_SUBTYPE_MASK) == CPU_SUBTYPE_ARM64E &&
       hdr->cpusubtype != CPU_SUBTYPE_ARM64E_WITH_PTRAUTH_VERSION(0, false)) {
     error(toString(this) +

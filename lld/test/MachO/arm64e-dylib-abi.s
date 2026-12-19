@@ -27,14 +27,14 @@
 # FIXUPS: pointer_format = 12 (DYLD_CHAINED_PTR_ARM64E_USERLAND24)
 # FIXUPS: _foo
 
-## Compatibility is directional: an arm64e image may import an arm64 dylib,
-## but an arm64 image must not import a pointer-authenticated arm64e dylib.
+## An arm64 image may import an arm64e dylib, as arm64 programs use the
+## arm64e system frameworks: dyld runs an arm64 process with its keys off.
 # RUN: %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
 # RUN:   -dylib %t/client-arm64.o %t/libfoo-arm64.dylib -o %t/valid-arm64.dylib
-# RUN: not %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
-# RUN:   -dylib %t/client-arm64.o %t/libfoo.dylib -o %t/bad-reverse.dylib 2>&1 \
-# RUN:   | FileCheck %s --check-prefix=BAD-REVERSE
-# BAD-REVERSE: arm64e dylib is incompatible with an arm64 output
+# RUN: %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
+# RUN:   -dylib %t/client-arm64.o %t/libfoo.dylib -o %t/arm64-imports-arm64e.dylib
+# RUN: llvm-nm -m %t/arm64-imports-arm64e.dylib | FileCheck %s --check-prefix=PLAIN-IMPORT
+# PLAIN-IMPORT: (undefined) external _foo (from libfoo)
 
 ## Mutate only the Mach-O header's 32-bit cpu subtype field (byte 8).
 ## Verify that the binary dylib loader checks its actual ABI version.
@@ -47,6 +47,10 @@
 # RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t/client.o %t/lib-legacy.dylib -o %t/bad-legacy.dylib 2>&1 | FileCheck %s --check-prefix=BAD-ABI
 
 # BAD-ABI: unsupported arm64e dylib pointer-authentication ABI
+
+## The ABI version only binds arm64e outputs; arm64 code signs nothing.
+# RUN: %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 -dylib %t/client-arm64.o %t/lib-v1.dylib -o %t/arm64-v1.dylib
+# RUN: %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 -dylib %t/client-arm64.o %t/lib-legacy.dylib -o %t/arm64-legacy.dylib
 
 ## A different CPU family must not be mistaken for arm64e.  The synthetic
 ## wrong-CPU fixture needs no extra backend: alter CPU type and subtype.
