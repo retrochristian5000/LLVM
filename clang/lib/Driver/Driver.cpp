@@ -118,6 +118,7 @@
 #include <string>
 #include <utility>
 #if LLVM_ON_UNIX
+#include <csignal>
 #include <unistd.h> // getpid
 #endif
 
@@ -2369,6 +2370,29 @@ void Driver::setUpResponseFiles(Compilation &C, Command &Cmd) {
   Cmd.setResponseFile(C.addTempFile(C.getArgs().MakeArgString(TmpName)));
 }
 
+#if LLVM_ON_UNIX
+static StringRef getCommandSignalName(int Signal) {
+  switch (Signal) {
+#define SIGNAL_NAME(Name) case Name: return #Name
+    SIGNAL_NAME(SIGHUP);
+    SIGNAL_NAME(SIGINT);
+    SIGNAL_NAME(SIGQUIT);
+    SIGNAL_NAME(SIGILL);
+    SIGNAL_NAME(SIGTRAP);
+    SIGNAL_NAME(SIGABRT);
+    SIGNAL_NAME(SIGBUS);
+    SIGNAL_NAME(SIGFPE);
+    SIGNAL_NAME(SIGKILL);
+    SIGNAL_NAME(SIGSEGV);
+    SIGNAL_NAME(SIGPIPE);
+    SIGNAL_NAME(SIGTERM);
+#undef SIGNAL_NAME
+  default:
+    return {};
+  }
+}
+#endif
+
 int Driver::ExecuteCompilation(
     Compilation &C,
     SmallVectorImpl<std::pair<int, const Command *>> &FailingCommands) {
@@ -2441,7 +2465,17 @@ int Driver::ExecuteCompilation(
     if (!FailingCommand->getCreator().hasGoodDiagnostics() || CommandRes != 1) {
       // FIXME: See FIXME above regarding result code interpretation.
 #if LLVM_ON_UNIX
-      if (FailingCommand->getTerminatingSignal() || CommandRes == -2)
+      // Only use a signal actually captured by wait or CC1 crash recovery.
+      // A tool can return 128 + Signal as an ordinary exit status.
+      if (const int Signal = FailingCommand->getTerminatingSignal()) {
+        std::string SignalText = std::to_string(Signal);
+        if (StringRef Name = getCommandSignalName(Signal); !Name.empty())
+          SignalText.append(" (").append(Name.data(), Name.size()).append(")");
+        Diag(clang::diag::err_drv_command_signalled_with_number)
+            << FailingTool.getShortName() << SignalText;
+        continue;
+      }
+      if (CommandRes == -2)
 #else
       if (CommandRes < 0)
 #endif

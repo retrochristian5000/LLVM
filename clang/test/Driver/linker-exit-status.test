@@ -44,3 +44,5 @@ result = subprocess.run(
     timeout=30,
 )
 assert result.returncode == -signal.SIGTERM, result
+assert (f"linker command failed due to signal {int(signal.SIGTERM)} (SIGTERM)"
+        in result.stderr), result

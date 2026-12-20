@@ -1,0 +1,30 @@
+# REQUIRES: crash-recovery
+# REQUIRES: system-linux || system-darwin
+# RUN: split-file %s %t
+# RUN: %python %t/check.py %t %clang
+
+#--- input.c
+#pragma clang __debug parser_crash
+
+#--- check.py
+import pathlib
+import resource
+import signal
+import subprocess
+import sys
+
+directory = pathlib.Path(sys.argv[1])
+clang = sys.argv[2:]
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+for mode in ("-fintegrated-cc1", "-fno-integrated-cc1"):
+    result = subprocess.run(
+        clang + ["-fsyntax-only", "-gen-reproducer=off", mode,
+                 str(directory / "input.c")],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    assert result.returncode < 0, (mode, result)
+    sig = signal.Signals(-result.returncode)
+    text = f"clang frontend command failed due to signal {int(sig)} ({sig.name})"
+    assert text in result.stderr, (mode, result)
