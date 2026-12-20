@@ -19,6 +19,7 @@
 #include "llvm/ADT/StringRef.h"
 #include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/StringSwitch.h"
+#include "llvm/Config/llvm-config.h"
 #include "llvm/Support/CrashRecoveryContext.h"
 #include "llvm/Support/FileSystem.h"
 #include "llvm/Support/IOSandbox.h"
@@ -27,6 +28,7 @@
 #include "llvm/Support/Program.h"
 #include "llvm/Support/raw_ostream.h"
 #include <cassert>
+#include <csignal>
 #include <cstddef>
 #include <string>
 #include <system_error>
@@ -34,6 +36,14 @@
 
 using namespace clang;
 using namespace driver;
+
+bool Command::wasTerminatedByBrokenPipe() const {
+#if LLVM_ON_UNIX
+  return TerminatingSignal == SIGPIPE;
+#else
+  return false;
+#endif
+}
 
 Command::Command(const Action &Source, const Tool &Creator,
                  ResponseFileSupport ResponseSupport, const char *Executable,

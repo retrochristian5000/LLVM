@@ -202,7 +202,7 @@ int Compilation::ExecuteCommand(const Command &C,
   int Res = C.Execute(Redirects, &Error, &ExecutionFailed);
   if (PostCallback)
     PostCallback(C, Res);
-  if (!Error.empty()) {
+  if (!Error.empty() && !C.wasTerminatedByBrokenPipe()) {
     assert(Res && "Error string set with 0 result code!");
     getDriver().Diag(diag::err_drv_command_failure) << Error;
   }
@@ -348,7 +348,7 @@ tryExecuteParallelOffloadJobGroup(const Driver &D, const ArgList &Args,
 
   for (auto [Index, ParallelJob] : llvm::enumerate(ParallelJobs)) {
     ParallelJobResult &Result = Results[Index];
-    if (!Result.Error.empty()) {
+    if (!Result.Error.empty() && !ParallelJob->wasTerminatedByBrokenPipe()) {
       assert(Result.Res && "Error string set with 0 result code!");
       D.Diag(diag::err_drv_command_failure) << Result.Error;
     }

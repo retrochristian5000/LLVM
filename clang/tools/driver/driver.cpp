@@ -430,11 +430,15 @@ int clang_main(int Argc, char **Argv, const llvm::ToolContext &ToolContext) {
 #if LLVM_ON_UNIX
       // An external tool can explicitly exit with the same status as a signal.
       const int Signal = FailingCommand->getTerminatingSignal();
-      IsCrash |= Signal != 0 && Signal != SIGPIPE;
+      IsCrash = (IsCrash || Signal != 0) &&
+                !FailingCommand->wasTerminatedByBrokenPipe();
 #endif
       CommandStatus =
           IsCrash ? Driver::CommandStatus::Crash : Driver::CommandStatus::Error;
-      if (IsCrash)
+      // Stop on the same subprocess as before so its SIGPIPE is re-raised
+      // rather than replaced by a later failure, but do not call it a crash.
+      if (IsCrash ||
+          (CommandRes == -2 && FailingCommand->wasTerminatedByBrokenPipe()))
         break;
     }
   }

@@ -177,6 +177,9 @@ public:
   /// The POSIX signal that terminated this command, or zero.
   int getTerminatingSignal() const { return TerminatingSignal; }
 
+  /// True only when an actual SIGPIPE was recorded, not for a numeric exit code.
+  bool wasTerminatedByBrokenPipe() const;
+
   /// Whether to print the input filenames when executing.
   bool PrintInputFilenames = false;
 

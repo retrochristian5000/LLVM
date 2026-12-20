@@ -1,0 +1,57 @@
+# REQUIRES: crash-recovery
+# REQUIRES: system-linux || system-darwin
+# RUN: split-file %s %t
+# RUN: %python %t/check.py %t %clang
+
+#--- check.py
+import os
+import pathlib
+import resource
+import signal
+import subprocess
+import sys
+
+directory = pathlib.Path(sys.argv[1])
+clang = sys.argv[2:]
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+reports = directory / "reports"
+reports.mkdir()
+env = dict(os.environ, CLANG_CRASH_DIAGNOSTICS_DIR=str(reports))
+
+
+def closed_pipe(args):
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    try:
+        return subprocess.run(clang + args, stdout=write_end,
+                              stderr=subprocess.PIPE, env=env, text=True,
+                              timeout=30)
+    finally:
+        os.close(write_end)
+
+
+source = directory / "input.c"
+source.write_text("int padding;\n" * 8192)
+for mode in ("-fintegrated-cc1", "-fno-integrated-cc1"):
+    result = closed_pipe(["-E", mode, str(source)])
+    assert result.returncode in (-int(signal.SIGPIPE), os.EX_IOERR), (mode, result)
+    assert not result.stderr, (mode, result)
+
+# Exercise the wait-for-child path without LLVM's own SIGPIPE handler.
+linker = directory / "test-linker"
+linker.write_text("#!/bin/sh\nexec /bin/cat /dev/zero\n")
+linker.chmod(0o700)
+obj = directory / "input.o"
+obj.touch()
+link = ["--target=x86_64-unknown-linux-gnu", "-nostdlib",
+        f"--ld-path={linker}", str(obj), "-o", str(directory / "output")]
+result = closed_pipe(link)
+assert result.returncode == -int(signal.SIGPIPE), result
+assert not result.stderr, result
+assert not list(reports.iterdir()), list(reports.iterdir())
+
+# The same number returned via exit() is not a broken pipe.
+linker.write_text(f"#!/bin/sh\nexit {128 + int(signal.SIGPIPE)}\n")
+result = closed_pipe(link)
+assert result.returncode == 128 + int(signal.SIGPIPE), result
+assert f"linker command failed with exit code {result.returncode}" in result.stderr, result

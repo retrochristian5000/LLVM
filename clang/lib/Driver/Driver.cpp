@@ -2453,6 +2453,10 @@ int Driver::ExecuteCompilation(
       continue;
     }
 
+    // A subprocess can be terminated by SIGPIPE without LLVM's exit handler.
+    if (FailingCommand->wasTerminatedByBrokenPipe())
+      continue;
+
     // Print extra information about abnormal failures, if possible.
     //
     // This is ad-hoc, but we don't want to be excessively noisy. If the result
