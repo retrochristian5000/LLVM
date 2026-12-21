@@ -8956,10 +8956,11 @@ defm deprecated_macro : BoolOption<"f", "deprecated-macro",
   BothFlags<[], [ClangOption], " the __DEPRECATED macro">>;
 def fobjc_subscripting_legacy_runtime : Flag<["-"], "fobjc-subscripting-legacy-runtime">,
   HelpText<"Allow Objective-C array and dictionary subscripting in legacy runtime">;
-// TODO: Enforce values valid for MSVtorDispMode.
 def vtordisp_mode_EQ : Joined<["-"], "vtordisp-mode=">,
   HelpText<"Control vtordisp placement on win32 targets">,
-  MarshallingInfoInt<LangOpts<"VtorDispMode">, "1">;
+  Values<"0,1,2">, NormalizedValuesScope<"LangOptions::MSVtorDispMode">,
+  NormalizedValues<["Never", "ForVBaseOverride", "ForVFTable"]>,
+  MarshallingInfoEnum<LangOpts<"VtorDispMode">, "ForVBaseOverride">;
 def fnative_int16_type : Flag<["-"], "fnative-int16-type">,
   HelpText<"Use 16 bit integer types">,
   // This option is implied unless we are in HLSL lang mode
