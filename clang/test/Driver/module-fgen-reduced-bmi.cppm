@@ -77,7 +77,7 @@ export module Hello;
 // With `-emit-module-interface` specified, we should still see the `-emit-module-interface`
 // flag.
 // CHECK-EMIT-MODULE-INTERFACE: -emit-module-interface
-// CHECK-OVERRIDE-WARN: implicit output of reduced BMI{{.*}}-Wreduced-bmi-output-overrided
+// CHECK-OVERRIDE-WARN: implicit output path for the reduced BMI may be overridden{{.*}}-Wreduced-bmi-output-overrided
 
 // NO_WARN-NOT: warning
 

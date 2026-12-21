@@ -1497,7 +1497,7 @@ def err_acc_invalid_tag_kind
     : Error<"invalid tag %0 on '%1' %select{directive|clause}2">;
 def err_acc_expected_reduction_operator
     : Error<"missing reduction operator, expected '+', '*', 'max', 'min', '&', "
-            "'|', '^', '&&', or '||', follwed by a ':'">;
+            "'|', '^', '&&', or '||', followed by a ':'">;
 def err_acc_invalid_reduction_operator
     : Error<"invalid reduction operator,  expected '+', '*', 'max', 'min', "
             "'&', '|', '^', '&&', or '||'">;

@@ -727,17 +727,17 @@ void ReductionClauseParsing() {
   // expected-error@+1{{expected '('}}
 #pragma acc serial reduction
   for(int i = 0; i < 5;++i) {}
-  // expected-error@+2{{missing reduction operator, expected '+', '*', 'max', 'min', '&', '|', '^', '&&', or '||', follwed by a ':'}}
+  // expected-error@+2{{missing reduction operator, expected '+', '*', 'max', 'min', '&', '|', '^', '&&', or '||', followed by a ':'}}
   // expected-error@+1{{expected expression}}
 #pragma acc serial reduction()
   for(int i = 0; i < 5;++i) {}
-  // expected-error@+1{{missing reduction operator, expected '+', '*', 'max', 'min', '&', '|', '^', '&&', or '||', follwed by a ':'}}
+  // expected-error@+1{{missing reduction operator, expected '+', '*', 'max', 'min', '&', '|', '^', '&&', or '||', followed by a ':'}}
 #pragma acc serial reduction(Begin)
   for(int i = 0; i < 5;++i) {}
-  // expected-error@+1{{missing reduction operator, expected '+', '*', 'max', 'min', '&', '|', '^', '&&', or '||', follwed by a ':'}}
+  // expected-error@+1{{missing reduction operator, expected '+', '*', 'max', 'min', '&', '|', '^', '&&', or '||', followed by a ':'}}
 #pragma acc serial reduction(Begin, End)
   for(int i = 0; i < 5;++i) {}
-  // expected-error@+1{{missing reduction operator, expected '+', '*', 'max', 'min', '&', '|', '^', '&&', or '||', follwed by a ':'}}
+  // expected-error@+1{{missing reduction operator, expected '+', '*', 'max', 'min', '&', '|', '^', '&&', or '||', followed by a ':'}}
 #pragma acc serial reduction(Begin, End)
   for(int i = 0; i < 5;++i) {}
 #pragma acc serial reduction(+:Begin)
