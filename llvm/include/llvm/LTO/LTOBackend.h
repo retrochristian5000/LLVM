@@ -75,10 +75,8 @@ LLVM_ABI BitcodeModule *findThinLTOModule(MutableArrayRef<BitcodeModule> BMs);
 /// Variant of the above.
 LLVM_ABI Expected<BitcodeModule> findThinLTOModule(MemoryBufferRef MBRef);
 
-/// Distributed ThinLTO: collect the referenced modules based on
-/// module summary and initialize ImportList. Returns false if the
-/// operation failed.
-LLVM_ABI bool initImportList(const Module &M,
+/// Populate ImportList from the distributed ThinLTO backend's summary index.
+LLVM_ABI void initImportList(const Module &M,
                              const ModuleSummaryIndex &CombinedIndex,
                              FunctionImporter::ImportMapTy &ImportList);
 }

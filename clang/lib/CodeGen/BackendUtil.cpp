@@ -1391,13 +1391,9 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
 
   setCommandLineOpts(CGOpts, CI.getVirtualFileSystem());
 
-  // We can simply import the values mentioned in the combined index, since
-  // we should only invoke this using the individual indexes written out
-  // via a WriteIndexesThinBackend.
   FunctionImporter::ImportIDTable ImportIDs;
   FunctionImporter::ImportMapTy ImportList(ImportIDs);
-  if (!lto::initImportList(*M, *CombinedIndex, ImportList))
-    return;
+  lto::initImportList(*M, *CombinedIndex, ImportList);
 
   auto AddStream = [&](size_t Task, const Twine &ModuleName) {
     return std::make_unique<CachedFileStream>(std::move(OS),

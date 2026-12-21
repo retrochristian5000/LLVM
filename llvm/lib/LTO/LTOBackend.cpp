@@ -752,7 +752,9 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
       !Conf.PostInternalizeModuleHook(Task, Mod))
     return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
 
-  auto ModuleLoader = [&](StringRef Identifier) {
+  // A failed import may return a file error directly.
+  auto ModuleLoader = [&](StringRef Identifier)
+      -> Expected<std::unique_ptr<Module>> {
     llvm::TimeTraceScope moduleLoaderScope("Module loader", Identifier);
     assert(Mod.getContext().isODRUniquingDebugTypes() &&
            "ODR Type uniquing should be enabled on the context");
@@ -771,10 +773,10 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
 
     Expected<BitcodeModule> BMOrErr = findThinLTOModule(**MBOrErr);
     if (!BMOrErr)
-      return Expected<std::unique_ptr<llvm::Module>>(make_error<StringError>(
+      return make_error<StringError>(
           Twine("Error loading imported file ") + Identifier + " : " +
               toString(BMOrErr.takeError()),
-          inconvertibleErrorCode()));
+          inconvertibleErrorCode());
 
     Expected<std::unique_ptr<Module>> MOrErr =
         BMOrErr->getLazyModule(Mod.getContext(),
@@ -828,11 +830,11 @@ Expected<BitcodeModule> lto::findThinLTOModule(MemoryBufferRef MBRef) {
                                  inconvertibleErrorCode());
 }
 
-bool lto::initImportList(const Module &M,
+void lto::initImportList(const Module &M,
                          const ModuleSummaryIndex &CombinedIndex,
                          FunctionImporter::ImportMapTy &ImportList) {
   if (ThinLTOAssumeMerged)
-    return true;
+    return;
   // We can simply import the values mentioned in the combined index, since
   // we should only invoke this using the individual indexes written out
   // via a WriteIndexesThinBackend.
@@ -851,5 +853,4 @@ bool lto::initImportList(const Module &M,
       ImportList.addGUID(Summary->modulePath(), GUID, Summary->importType());
     }
   }
-  return true;
 }
