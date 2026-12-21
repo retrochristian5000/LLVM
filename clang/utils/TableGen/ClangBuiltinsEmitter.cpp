@@ -511,8 +511,13 @@ void clang::EmitClangBuiltins(const RecordKeeper &Records, raw_ostream &OS) {
   // AtomicBuiltins are order dependent. Emit them first to make manual checking
   // easier and so we can build a special atomic builtin X-macro.
   for (const auto *BuiltinRecord :
-       Records.getAllDerivedDefinitions("AtomicBuiltin"))
+       Records.getAllDerivedDefinitions("AtomicBuiltin")) {
+    if (BuiltinRecord->getValueAsOptionalDef("RequiredNamePrefix"))
+      PrintFatalError(BuiltinRecord->getLoc(),
+                      "atomic builtin '" + BuiltinRecord->getName() +
+                          "' cannot require a name prefix");
     collectBuiltins(BuiltinRecord, Builtins);
+  }
   unsigned NumAtomicBuiltins = Builtins.size();
 
   for (const auto *BuiltinRecord :
@@ -538,10 +543,13 @@ void clang::EmitClangBuiltins(const RecordKeeper &Records, raw_ostream &OS) {
 
     if (!FirstPrefix)
       FirstPrefix = Prefix;
-    assert(Prefix == FirstPrefix &&
-           "Multiple distinct prefixes which is not currently supported!");
-    assert(!BuiltinRecord->isSubClassOf("AtomicBuiltin") &&
-           "Cannot require a name prefix for an atomic builtin.");
+    else if (Prefix != FirstPrefix)
+      PrintFatalError(BuiltinRecord->getLoc(),
+                      "builtin '" + BuiltinRecord->getName() +
+                          "' requires prefix '" +
+                          Prefix->getValueAsString("Spelling") +
+                          "', but the table already uses '" +
+                          FirstPrefix->getValueAsString("Spelling") + "'");
     collectBuiltins(BuiltinRecord, Builtins);
   }
   NumPrefixedBuiltins = Builtins.size() - NumPrefixedBuiltins;
