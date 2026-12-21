@@ -1400,13 +1400,15 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
                                               CGOpts.ObjectFilenameForDebug);
   };
   lto::Config Conf;
-  if (CGOpts.SaveTempsFilePrefix != "") {
+  if (!CGOpts.SaveTempsFilePrefix.empty()) {
     if (Error E = Conf.addSaveTemps(CGOpts.SaveTempsFilePrefix + ".",
-                                    /* UseInputModulePath */ false)) {
-      handleAllErrors(std::move(E), [&](ErrorInfoBase &EIB) {
-        errs() << "Error setting up ThinLTO save-temps: " << EIB.message()
-               << '\n';
-      });
+                                    /*UseInputModulePath=*/false)) {
+      std::string Message = "unable to set up -save-temps with prefix '" +
+                            CGOpts.SaveTempsFilePrefix + "': " +
+                            toString(std::move(E));
+      Diags.Report(diag::err_fe_thinlto_backend)
+          << M->getModuleIdentifier() << CGOpts.ThinLTOIndexFile << Message;
+      return;
     }
   }
   Conf.CPU = TOpts.CPU;

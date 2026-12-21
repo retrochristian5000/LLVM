@@ -55,6 +55,15 @@
 ; CHECK-OBJ: T f1
 ; CHECK-OBJ-NOT: U f2
 
+; A blocked resolution file must fail compilation before the assembler runs.
+; RUN: rm -rf %t1.s.resolution.txt
+; RUN: mkdir %t1.s.resolution.txt
+; RUN: rm -f %t.save-temps-error.o
+; RUN: not %clang -target x86_64-unknown-linux-gnu -O2 -o %t.save-temps-error.o -x ir %t1.o -c -fthinlto-index=%t.thinlto.bc -save-temps=obj 2>&1 | FileCheck %s --check-prefix=SAVE-TEMPS-ERROR
+; RUN: not test -e %t.save-temps-error.o
+; RUN: rmdir %t1.s.resolution.txt
+; SAVE-TEMPS-ERROR: error: ThinLTO backend failed for '{{.*}}1.o' using index '{{.*}}.thinlto.bc': unable to set up -save-temps with prefix '{{.*}}1.s': {{[^[:space:]].*}}
+
 ; Ensure we get expected error for input files without summaries
 ; RUN: opt -o %t2.o %s
 ; RUN: rm -f %t.backend-error.o
