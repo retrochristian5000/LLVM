@@ -45,6 +45,8 @@
 #include "llvm/Transforms/IPO/WholeProgramDevirt.h"
 #include "llvm/Transforms/Utils/FunctionImportUtils.h"
 #include "llvm/Transforms/Utils/SplitModule.h"
+#include <map>
+#include <mutex>
 #include <optional>
 
 using namespace llvm;
@@ -434,12 +436,12 @@ bool lto::opt(const Config &Conf, TargetMachine *TM, unsigned Task, Module &Mod,
   return !Conf.PostOptModuleHook || Conf.PostOptModuleHook(Task, Mod);
 }
 
-static void codegen(const Config &Conf, TargetMachine *TM,
-                    AddStreamFn AddStream, unsigned Task, Module &Mod,
-                    const ModuleSummaryIndex &CombinedIndex) {
+static Error codegen(const Config &Conf, TargetMachine *TM,
+                     AddStreamFn AddStream, unsigned Task, Module &Mod,
+                     const ModuleSummaryIndex &CombinedIndex) {
   llvm::TimeTraceScope timeScope("codegen");
   if (Conf.PreCodeGenModuleHook && !Conf.PreCodeGenModuleHook(Task, Mod))
-    return;
+    return Error::success();
 
   if (EmbedBitcode == LTOBitcodeEmbedding::EmbedOptimized)
     llvm::embedBitcodeInModule(Mod, llvm::MemoryBufferRef(),
@@ -450,10 +452,10 @@ static void codegen(const Config &Conf, TargetMachine *TM,
   std::unique_ptr<ToolOutputFile> DwoOut;
   SmallString<1024> DwoFile(Conf.SplitDwarfOutput);
   if (!Conf.DwoDir.empty()) {
-    std::error_code EC;
     if (auto EC = llvm::sys::fs::create_directories(Conf.DwoDir))
-      report_fatal_error(Twine("Failed to create directory ") + Conf.DwoDir +
-                         ": " + EC.message());
+      return createStringError(
+          EC, Twine("cannot create split DWARF directory '") + Conf.DwoDir +
+                  "': " + EC.message());
 
     DwoFile = Conf.DwoDir;
     sys::path::append(DwoFile, std::to_string(Task) + ".dwo");
@@ -465,14 +467,13 @@ static void codegen(const Config &Conf, TargetMachine *TM,
     std::error_code EC;
     DwoOut = std::make_unique<ToolOutputFile>(DwoFile, EC, sys::fs::OF_None);
     if (EC)
-      report_fatal_error(Twine("Failed to open ") + DwoFile + ": " +
-                         EC.message());
+      return createFileError(DwoFile, EC);
   }
 
   Expected<std::unique_ptr<CachedFileStream>> StreamOrErr =
       AddStream(Task, Mod.getModuleIdentifier());
-  if (Error Err = StreamOrErr.takeError())
-    report_fatal_error(std::move(Err));
+  if (!StreamOrErr)
+    return StreamOrErr.takeError();
   std::unique_ptr<CachedFileStream> &Stream = *StreamOrErr;
   TM->Options.ObjectFilenameForDebug = Stream->ObjectPathName;
 
@@ -502,25 +503,34 @@ static void codegen(const Config &Conf, TargetMachine *TM,
     if (TM->addPassesToEmitFile(CodeGenPasses, *Stream->OS,
                                 DwoOut ? &DwoOut->os() : nullptr,
                                 Conf.CGFileType))
-      report_fatal_error("Failed to setup codegen");
+      return createStringError(
+          inconvertibleErrorCode(),
+          Twine("could not set up LTO code generation for '") +
+              Mod.getModuleIdentifier() + "'");
     CodeGenPasses.run(Mod);
-
-    if (DwoOut)
-      DwoOut->keep();
   }
 
   if (Error Err = Stream->commit())
-    report_fatal_error(std::move(Err));
+    return Err;
+  if (DwoOut)
+    DwoOut->keep();
+  return Error::success();
 }
 
-static void splitCodeGen(const Config &C, TargetMachine *TM,
-                         AddStreamFn AddStream,
-                         unsigned ParallelCodeGenParallelismLevel, Module &Mod,
-                         const ModuleSummaryIndex &CombinedIndex) {
+static Error splitCodeGen(const Config &C, TargetMachine *TM,
+                          AddStreamFn AddStream,
+                          unsigned ParallelCodeGenParallelismLevel, Module &Mod,
+                          const ModuleSummaryIndex &CombinedIndex) {
   DefaultThreadPool CodegenThreadPool(
       heavyweight_hardware_concurrency(ParallelCodeGenParallelismLevel));
   unsigned ThreadCount = 0;
   const Target *T = &TM->getTarget();
+  std::mutex ErrorMutex;
+  std::map<unsigned, Error> PartitionErrors;
+  auto RecordError = [&](unsigned Partition, Error Err) {
+    std::lock_guard<std::mutex> Lock(ErrorMutex);
+    PartitionErrors.emplace(Partition, std::move(Err));
+  };
 
   const auto HandleModulePartition =
       [&](std::unique_ptr<Module> MPart) {
@@ -540,15 +550,19 @@ static void splitCodeGen(const Config &C, TargetMachine *TM,
               LTOLLVMContext Ctx(C);
               Expected<std::unique_ptr<Module>> MOrErr =
                   parseBitcodeFile(MemoryBufferRef(BC.str(), "ld-temp.o"), Ctx);
-              if (!MOrErr)
-                report_fatal_error("Failed to read bitcode");
+              if (!MOrErr) {
+                RecordError(ThreadId,
+                            createFileError("ld-temp.o", MOrErr.takeError()));
+                return;
+              }
               std::unique_ptr<Module> MPartInCtx = std::move(MOrErr.get());
 
               std::unique_ptr<TargetMachine> TM =
                   createTargetMachine(C, T, *MPartInCtx);
 
-              codegen(C, TM.get(), AddStream, ThreadId, *MPartInCtx,
-                      CombinedIndex);
+              if (Error Err = codegen(C, TM.get(), AddStream, ThreadId,
+                                      *MPartInCtx, CombinedIndex))
+                RecordError(ThreadId, std::move(Err));
             },
             // Pass BC using std::move to ensure that it get moved rather than
             // copied into the thread's context.
@@ -566,6 +580,12 @@ static void splitCodeGen(const Config &C, TargetMachine *TM,
   // variables, we need to wait for the worker threads to terminate before we
   // can leave the function scope.
   CodegenThreadPool.wait();
+
+  // Report failures in partition order, regardless of worker completion order.
+  Error Err = Error::success();
+  for (auto &Entry : PartitionErrors)
+    Err = joinErrors(std::move(Err), std::move(Entry.second));
+  return Err;
 }
 
 static Expected<const Target *> initAndLookupTarget(const Config &C,
@@ -612,13 +632,10 @@ Error lto::backend(const Config &C, AddStreamFn AddStream,
       return Error::success();
   }
 
-  if (ParallelCodeGenParallelismLevel == 1) {
-    codegen(C, TM.get(), AddStream, 0, Mod, CombinedIndex);
-  } else {
-    splitCodeGen(C, TM.get(), AddStream, ParallelCodeGenParallelismLevel, Mod,
-                 CombinedIndex);
-  }
-  return Error::success();
+  if (ParallelCodeGenParallelismLevel == 1)
+    return codegen(C, TM.get(), AddStream, 0, Mod, CombinedIndex);
+  return splitCodeGen(C, TM.get(), AddStream, ParallelCodeGenParallelismLevel,
+                      Mod, CombinedIndex);
 }
 
 static void dropDeadSymbols(Module &Mod, const GVSummaryMapTy &DefinedGlobals,
@@ -681,7 +698,8 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
   if (CodeGenOnly) {
     // If CodeGenOnly is set, we only perform code generation and skip
     // optimization. This value may differ from Conf.CodeGenOnly.
-    codegen(Conf, TM.get(), AddStream, Task, Mod, CombinedIndex);
+    if (Error Err = codegen(Conf, TM.get(), AddStream, Task, Mod, CombinedIndex))
+      return Err;
     return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
   }
 
@@ -704,7 +722,8 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
         if (IRAddStream)
           cgdata::saveModuleForTwoRounds(Mod, Task, IRAddStream);
 
-        codegen(Conf, TM, AddStream, Task, Mod, CombinedIndex);
+        if (Error Err = codegen(Conf, TM, AddStream, Task, Mod, CombinedIndex))
+          return Err;
         return finalizeOptimizationRemarks(std::move(DiagnosticOutputFile));
       };
 
