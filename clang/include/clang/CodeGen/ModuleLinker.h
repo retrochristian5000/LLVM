@@ -10,12 +10,12 @@
 #define LLVM_CLANG_CODEGEN_MODULELINKER_H
 
 #include "llvm/ADT/SmallVector.h"
+#include "llvm/IR/Module.h"
 #include <memory>
 
 namespace llvm {
 class Function;
 class LLVMContext;
-class Module;
 } // namespace llvm
 
 namespace clang {
