@@ -131,6 +131,10 @@ def err_fe_unable_to_interface_with_target : Error<
     "unable to interface with target machine">;
 def err_fe_unable_to_build_codegen_pipeline : Error<
     "unable to build code generation pipeline: %0">;
+def err_fe_thinlto_load_index : Error<
+    "unable to load ThinLTO index file '%0': %1">;
+def err_fe_thinlto_backend : Error<
+    "ThinLTO backend failed for '%0': %1">;
 def err_fe_unable_to_open_output : Error<
     "unable to open output file '%0': '%1'">;
 def warn_fe_macro_contains_embedded_newline : Warning<
