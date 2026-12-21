@@ -1490,7 +1490,8 @@ runThinLTOBackend(CompilerInstance &CI, ModuleSummaryIndex *CombinedIndex,
           /*ModuleMap=*/nullptr, Conf.CodeGenOnly, /*BitcodeLibFuncs=*/{},
           /*IRAddStream=*/nullptr, CGOpts.CmdArgs)) {
     Diags.Report(diag::err_fe_thinlto_backend)
-        << M->getModuleIdentifier() << toString(std::move(E));
+        << M->getModuleIdentifier() << CGOpts.ThinLTOIndexFile
+        << toString(std::move(E));
   }
 }
 

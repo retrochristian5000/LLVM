@@ -748,9 +748,7 @@ Error lto::thinBackend(const Config &Conf, unsigned Task, AddStreamFn AddStream,
     ErrorOr<std::unique_ptr<llvm::MemoryBuffer>> MBOrErr =
         llvm::MemoryBuffer::getFile(Identifier);
     if (!MBOrErr)
-      return Expected<std::unique_ptr<llvm::Module>>(make_error<StringError>(
-          Twine("Error loading imported file ") + Identifier + " : ",
-          MBOrErr.getError()));
+      return createFileError(Identifier, MBOrErr.getError());
 
     Expected<BitcodeModule> BMOrErr = findThinLTOModule(**MBOrErr);
     if (!BMOrErr)

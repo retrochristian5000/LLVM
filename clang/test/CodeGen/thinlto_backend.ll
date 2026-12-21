@@ -60,7 +60,15 @@
 ; RUN: rm -f %t.backend-error.o
 ; RUN: not %clang -target x86_64-unknown-linux-gnu -O2 -o %t.backend-error.o -x ir %t1.o -c -fthinlto-index=%t.thinlto.bc 2>&1 | FileCheck %s --check-prefix=BACKEND-ERROR
 ; RUN: not test -e %t.backend-error.o
-; BACKEND-ERROR: error: ThinLTO backend failed for '{{.*}}1.o': Error loading imported file {{.*}}2.o{{ *}}: Could not find module summary
+; BACKEND-ERROR: error: ThinLTO backend failed for '{{.*}}1.o' using index '{{.*}}.thinlto.bc': Error loading imported file {{.*}}2.o{{ *}}: Could not find module summary
+
+; The index names an import that has gone missing. Report its path and the OS error.
+; RUN: rm %t2.o
+; RUN: cp %t.thinlto.bc "%t missing-import.thinlto.bc"
+; RUN: rm -f %t.missing-import.o
+; RUN: not %clang -target x86_64-unknown-linux-gnu -O2 -o %t.missing-import.o -x ir %t1.o -c -fthinlto-index="%t missing-import.thinlto.bc" 2>&1 | FileCheck %s --check-prefix=MISSING-IMPORT
+; RUN: not test -e %t.missing-import.o
+; MISSING-IMPORT: error: ThinLTO backend failed for '{{.*}}1.o' using index '{{.*}} missing-import.thinlto.bc': '{{.*}}2.o': {{[^[:space:]].*}}
 
 target datalayout = "e-m:e-p270:32:32-p271:32:32-p272:64:64-i64:64-f80:128-n8:16:32:64-S128"
 target triple = "x86_64-unknown-linux-gnu"
