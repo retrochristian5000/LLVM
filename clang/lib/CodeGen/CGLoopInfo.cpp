@@ -592,6 +592,8 @@ void LoopInfoStack::push(BasicBlock *Header, const llvm::DebugLoc &StartLoc,
   Active.emplace_back(
       new LoopInfo(Header, StagedAttrs, StartLoc, EndLoc,
                    Active.empty() ? nullptr : Active.back().get()));
+  if (StagedAttrs.IsParallel)
+    ++NumParallelLoops;
   // Clear the attributes so nested loops do not inherit them.
   StagedAttrs.clear();
 }
@@ -834,23 +836,26 @@ void LoopInfoStack::push(BasicBlock *Header, clang::ASTContext &Ctx,
 
 void LoopInfoStack::pop() {
   assert(!Active.empty() && "No active loops to pop");
+  if (Active.back()->getAccessGroup())
+    --NumParallelLoops;
   Active.back()->finish();
   Active.pop_back();
 }
 
 void LoopInfoStack::InsertHelper(Instruction *I) const {
   if (I->mayReadOrWriteMemory()) {
-    SmallVector<Metadata *, 4> AccessGroups;
-    for (const auto &AL : Active) {
-      // Here we assume that every loop that has an access group is parallel.
-      if (MDNode *Group = AL->getAccessGroup())
-        AccessGroups.push_back(Group);
-    }
     MDNode *UnionMD = nullptr;
-    if (AccessGroups.size() == 1)
-      UnionMD = cast<MDNode>(AccessGroups[0]);
-    else if (AccessGroups.size() >= 2)
-      UnionMD = MDNode::get(I->getContext(), AccessGroups);
+    if (NumParallelLoops) {
+      SmallVector<Metadata *, 4> AccessGroups;
+      for (const auto &AL : Active)
+        if (MDNode *Group = AL->getAccessGroup())
+          AccessGroups.push_back(Group);
+
+      if (AccessGroups.size() == 1)
+        UnionMD = cast<MDNode>(AccessGroups[0]);
+      else
+        UnionMD = MDNode::get(I->getContext(), AccessGroups);
+    }
     I->setMetadata("llvm.access.group", UnionMD);
   }
 

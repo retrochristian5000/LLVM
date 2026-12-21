@@ -317,6 +317,8 @@ private:
   LoopAttributes StagedAttrs;
   /// Stack of active loops.
   llvm::SmallVector<std::unique_ptr<LoopInfo>, 4> Active;
+  /// Skip access-group collection when none of the active loops are parallel.
+  unsigned NumParallelLoops = 0;
 };
 
 } // end namespace CodeGen
