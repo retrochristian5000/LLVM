@@ -24,7 +24,7 @@
 
 // NOTAR: PLEASE ATTACH THE FOLLOWING CRASH REPRODUCER FILES TO THE BUG REPORT:
 // NOTAR: .c{{$}}
-// NOTAR: .sh{{$}}
+// NOTAR: note: crash reproducer script: {{.*}}.sh{{$}}
 // NOTAR-NOT: .tar{{$}}
 
 // INVALID: Error creating reproducer tarball:

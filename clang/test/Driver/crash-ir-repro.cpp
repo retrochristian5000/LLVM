@@ -3,7 +3,7 @@
 
 // CHECK: PLEASE ATTACH THE FOLLOWING CRASH REPRODUCER FILES TO THE BUG REPORT:
 // CHECK-NEXT: clang: note: diagnostic msg: {{.*}}.cpp
-// CHECK-NEXT: clang: note: diagnostic msg: {{.*}}.sh
+// CHECK-NEXT: clang: note: crash reproducer script: {{.*}}.sh
 
 #ifdef CRASH
 #pragma clang __debug parser_crash

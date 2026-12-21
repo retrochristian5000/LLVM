@@ -22,14 +22,12 @@ const int x = MODULE_MACRO;
 // CRASH_ENV: PLEASE ATTACH THE FOLLOWING CRASH REPRODUCER FILES TO THE BUG REPORT:
 // CRASH_ENV-NEXT: note: diagnostic msg: {{.*}}.m
 // CRASH_ENV-NEXT: note: diagnostic msg: {{.*}}.cache
-// CRASH_ENV-NEXT: note: diagnostic msg: {{.*}}.sh
-// CRASH_ENV-NEXT: note: diagnostic msg: Crash backtrace is located in
-// CRASH_ENV-NEXT: note: diagnostic msg: {{.*}}Library/Logs/DiagnosticReports{{.*}}
+// CRASH_ENV-NEXT: note: crash reproducer script: {{.*}}.sh
+// CRASH_ENV-NEXT: note: if macOS saved a crash report, look for a matching .ips or .crash file in '{{.*}}Library/Logs/DiagnosticReports'{{$}}
 
 // CRASH_FLAG: failing because '-gen-reproducer' is used
 // CRASH_FLAG: PLEASE ATTACH THE FOLLOWING CRASH REPRODUCER FILES TO THE BUG REPORT:
 // CRASH_FLAG-NEXT: note: diagnostic msg: {{.*}}.m
 // CRASH_FLAG-NEXT: note: diagnostic msg: {{.*}}.cache
-// CRASH_FLAG-NEXT: note: diagnostic msg: {{.*}}.sh
-// CRASH_FLAG-NEXT: note: diagnostic msg: Crash backtrace is located in
-// CRASH_FLAG-NEXT: note: diagnostic msg: {{.*}}Library/Logs/DiagnosticReports{{.*}}
+// CRASH_FLAG-NEXT: note: crash reproducer script: {{.*}}.sh
+// CRASH_FLAG-NEXT: note: if macOS saved a crash report, look for a matching .ips or .crash file in '{{.*}}Library/Logs/DiagnosticReports'{{$}}

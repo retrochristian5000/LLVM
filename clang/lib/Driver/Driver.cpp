@@ -2203,17 +2203,13 @@ void Driver::generateCompilationDiagnostics(
     std::error_code EC = llvm::sys::fs::createTemporaryFile(
         llvm::sys::path::stem(Input), extension, FD, Path);
     if (EC) {
-      Diag(clang::diag::note_drv_command_failed_diag_msg)
-          << "Error generating run script: " << "Failed copying IR input files"
-          << " " << EC.message();
+      Diag(clang::diag::note_drv_crash_ir_copy_failed) << Input << EC.message();
       return;
     }
 
     EC = llvm::sys::fs::copy_file(Input, FD);
     if (EC) {
-      Diag(clang::diag::note_drv_command_failed_diag_msg)
-          << "Error generating run script: " << "Failed copying IR input files"
-          << " " << EC.message();
+      Diag(clang::diag::note_drv_crash_ir_copy_failed) << Input << EC.message();
       return;
     }
 
@@ -2254,8 +2250,7 @@ void Driver::generateCompilationDiagnostics(
                                 llvm::sys::fs::FA_Write,
                                 llvm::sys::fs::OF_Text);
   if (EC) {
-    Diag(clang::diag::note_drv_command_failed_diag_msg)
-        << "Error generating run script: " << Script << " " << EC.message();
+    Diag(clang::diag::note_drv_crash_script_failed) << Script << EC.message();
   } else {
     ScriptOS << "# Crash reproducer for " << getClangFullVersion() << "\n"
              << "# Driver args: ";
@@ -2271,7 +2266,7 @@ void Driver::generateCompilationDiagnostics(
     TempFiles.push_back(std::string(Script));
     ScriptOS.close();
     if (!HasCrashTar)
-      Diag(clang::diag::note_drv_command_failed_diag_msg) << Script;
+      Diag(clang::diag::note_drv_crash_script) << Script;
   }
 
   if (Arg *A = C.getArgs().getLastArg(options::OPT_fcrash_diagnostics_tar)) {
@@ -2333,22 +2328,13 @@ void Driver::generateCompilationDiagnostics(
     }
   }
 
-  // On darwin, provide information about the .crash diagnostic report.
+  // On Darwin, distinguish a copied report from a directory to check.
   if (llvm::Triple(llvm::sys::getProcessTriple()).isOSDarwin()) {
     SmallString<128> CrashDiagDir;
-    if (getCrashDiagnosticFile(ReproCrashFilename, CrashDiagDir)) {
-      Diag(clang::diag::note_drv_command_failed_diag_msg)
-          << ReproCrashFilename.str();
-    } else { // Suggest a directory for the user to look for .crash files.
-      llvm::sys::path::append(CrashDiagDir, Name);
-      CrashDiagDir += "_<YYYY-MM-DD-HHMMSS>_<hostname>.crash";
-      Diag(clang::diag::note_drv_command_failed_diag_msg)
-          << "Crash backtrace is located in";
-      Diag(clang::diag::note_drv_command_failed_diag_msg)
-          << CrashDiagDir.str();
-      Diag(clang::diag::note_drv_command_failed_diag_msg)
-          << "(choose the .crash file that corresponds to your crash)";
-    }
+    if (getCrashDiagnosticFile(ReproCrashFilename, CrashDiagDir))
+      Diag(clang::diag::note_drv_crash_report) << ReproCrashFilename;
+    else
+      Diag(clang::diag::note_drv_crash_report_directory) << CrashDiagDir;
   }
 
   Diag(clang::diag::note_drv_command_failed_diag_msg)

@@ -593,6 +593,14 @@ def warn_drv_math_errno_enabled_after_veclib: Warning<
 
 def note_drv_command_failed_diag_msg : Note<
   "diagnostic msg: %0">;
+def note_drv_crash_ir_copy_failed : Note<
+  "could not copy IR input '%0' for the crash reproducer: %1">;
+def note_drv_crash_script_failed : Note<
+  "could not create crash reproducer script '%0': %1">;
+def note_drv_crash_script : Note<"crash reproducer script: %0">;
+def note_drv_crash_report : Note<"macOS crash report: %0">;
+def note_drv_crash_report_directory : Note<
+  "if macOS saved a crash report, look for a matching .ips or .crash file in '%0'">;
 def note_drv_t_option_is_global : Note<
   "the last '/TC' or '/TP' option takes precedence over earlier instances">;
 def note_drv_address_sanitizer_debug_runtime : Note<
