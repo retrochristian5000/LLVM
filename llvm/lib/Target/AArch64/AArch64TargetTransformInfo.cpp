@@ -5467,6 +5467,14 @@ InstructionCost AArch64TTIImpl::getMemoryOpCost(unsigned Opcode, Type *Ty,
     // querying the SchedModel.
     if (ST->getFixedLoadLatency())
       return (LT.first - 1) + ST->getFixedLoadLatency();
+
+    const MCSchedModel &Sched = ST->getSchedModel();
+    // A coarse or incomplete model may have no schedule for this load.
+    // Estimate one cycle for each preceding load in that case.
+    const InstructionCost FallbackLatency = (LT.first - 1) + Sched.LoadLatency;
+    if (!Sched.hasInstrSchedModel())
+      return FallbackLatency;
+
     // We expect the load to become LT.first loads of type LT.second. The
     // latency will be the latency of the last load plus the time it gets to get
     // there, which will be the amount of other loads before that (i.e. total
@@ -5516,15 +5524,19 @@ InstructionCost AArch64TTIImpl::getMemoryOpCost(unsigned Opcode, Type *Ty,
         llvm_unreachable("Unexpected integer type");
       }
     }
-    const MCSchedModel &Sched = ST->getSchedModel();
     const TargetInstrInfo *TII = ST->getInstrInfo();
     unsigned SchedClass = TII->get(Inst).getSchedClass();
     const MCSchedClassDesc *SCD = Sched.getSchedClassDesc(SchedClass);
+    if (!SCD->isValid() || SCD->isVariant())
+      return FallbackLatency;
+    int Latency = Sched.computeInstrLatency(*ST, *SCD);
+    if (Latency <= 0)
+      return FallbackLatency;
+
     // We need to convert the number of loads before the last to a float here,
     // as the reciprocal throughput may be fractional.
     float NumLoads = (LT.first - 1).getValue();
-    return NumLoads * Sched.getReciprocalThroughput(*ST, *SCD) +
-           Sched.computeInstrLatency(*ST, *SCD);
+    return NumLoads * Sched.getReciprocalThroughput(*ST, *SCD) + Latency;
   }
 
   if (ST->isMisaligned128StoreSlow() && Opcode == Instruction::Store &&
