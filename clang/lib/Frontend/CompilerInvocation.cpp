@@ -1993,13 +1993,18 @@ bool CompilerInvocation::ParseCodeGenArgs(CodeGenOptions &Opts, ArgList &Args,
     if (Args.hasArg(OPT_funified_lto))
       Opts.PrepareForThinLTO = true;
   }
-  if (Arg *A = Args.getLastArg(OPT_fthinlto_index_EQ)) {
-    if (IK.getLanguage() != Language::LLVM_IR)
+  if (const Arg *A = Args.getLastArg(OPT_fthinlto_index_EQ)) {
+    if (StringRef(A->getValue()).empty())
+      Diags.Report(diag::err_drv_missing_argument) << A->getSpelling() << 1;
+    else if (IK.getLanguage() != Language::LLVM_IR)
       Diags.Report(diag::err_drv_argument_only_allowed_with)
           << A->getAsString(Args) << "-x ir";
-    Opts.ThinLTOIndexFile =
-        std::string(Args.getLastArgValue(OPT_fthinlto_index_EQ));
+    else
+      Opts.ThinLTOIndexFile = A->getValue();
   }
+  if (const Arg *A = Args.getLastArg(OPT_fthin_link_bitcode_EQ))
+    if (Opts.ThinLinkBitcodeFile.empty())
+      Diags.Report(diag::err_drv_missing_argument) << A->getSpelling() << 1;
   if (Arg *A = Args.getLastArg(OPT_save_temps_EQ))
     Opts.SaveTempsFilePrefix =
         llvm::StringSwitch<std::string>(A->getValue())

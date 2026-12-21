@@ -8,6 +8,11 @@
 ; RUN: not %clang_cc1 -O2 -o %t1.o -x c %s -c -fthinlto-index=%t.thinlto.bc 2>&1 | FileCheck %s -check-prefix=CHECK-WARNING
 ; CHECK-WARNING: error: invalid argument '-fthinlto-index={{.*}}' only allowed with '-x ir'
 
+; An omitted path is not the intentional empty-index-file fallback.
+; RUN: not %clang -### -x ir %t1.o -c -fthinlto-index= 2>&1 | FileCheck %s --check-prefix=EMPTY-INDEX-PATH
+; RUN: not %clang_cc1 -triple x86_64-unknown-linux-gnu -emit-obj -o %t.no-index.o -x ir %t1.o -fthinlto-index= 2>&1 | FileCheck %s --check-prefix=EMPTY-INDEX-PATH
+; EMPTY-INDEX-PATH: error: argument to '-fthinlto-index=' is missing
+
 ; Missing or invalid indexes must fail the compile, not leave an empty object.
 ; RUN: rm -f %t.missing.index %t.missing.o %t.invalid.o
 ; RUN: not %clang -target x86_64-unknown-linux-gnu -O2 -o %t.missing.o -x ir %t1.o -c -fthinlto-index=%t.missing.index 2>&1 | FileCheck %s --check-prefix=MISSING-INDEX

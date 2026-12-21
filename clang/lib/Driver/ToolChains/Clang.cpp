@@ -5575,17 +5575,24 @@ void Clang::ConstructJob(Compilation &C, const JobAction &JA,
   Args.AddLastArg(CmdArgs, options::OPT_dumpdir);
 
   if (const Arg *A = Args.getLastArg(options::OPT_fthinlto_index_EQ)) {
-    if (!types::isLLVMIR(Input.getType()))
+    if (StringRef(A->getValue()).empty())
+      D.Diag(diag::err_drv_missing_argument) << A->getSpelling() << 1;
+    else if (!types::isLLVMIR(Input.getType()))
       D.Diag(diag::err_drv_arg_requires_bitcode_input) << A->getAsString(Args);
-    Args.AddLastArg(CmdArgs, options::OPT_fthinlto_index_EQ);
+    else
+      A->render(Args, CmdArgs);
   }
 
   if (Triple.isPPC())
     Args.addOptInFlag(CmdArgs, options::OPT_mregnames,
                       options::OPT_mno_regnames);
 
-  if (Args.getLastArg(options::OPT_fthin_link_bitcode_EQ))
-    Args.AddLastArg(CmdArgs, options::OPT_fthin_link_bitcode_EQ);
+  if (const Arg *A = Args.getLastArg(options::OPT_fthin_link_bitcode_EQ)) {
+    if (StringRef(A->getValue()).empty())
+      D.Diag(diag::err_drv_missing_argument) << A->getSpelling() << 1;
+    else
+      A->render(Args, CmdArgs);
+  }
 
   if (Args.getLastArg(options::OPT_save_temps_EQ))
     Args.AddLastArg(CmdArgs, options::OPT_save_temps_EQ);

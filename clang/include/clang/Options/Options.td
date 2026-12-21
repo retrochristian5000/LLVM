@@ -3538,10 +3538,12 @@ def flto_jobs_EQ : Joined<["-"], "flto-jobs=">,
            "the number of CPUs detected)">;
 def fthinlto_index_EQ : Joined<["-"], "fthinlto-index=">,
   Visibility<[ClangOption, CLOption, CC1Option]>, Group<f_Group>,
-  HelpText<"Perform ThinLTO importing using provided function summary index">;
+  MetaVarName<"<path>">,
+  HelpText<"Perform ThinLTO importing for LLVM bitcode using the index at <path>">;
 def fthin_link_bitcode_EQ : Joined<["-"], "fthin-link-bitcode=">,
   Visibility<[ClangOption, CLOption, CC1Option]>, Group<f_Group>,
-  HelpText<"Write minimized bitcode to <file> for the ThinLTO thin link only">,
+  MetaVarName<"<path>">,
+  HelpText<"Write minimized bitcode to <path> when emitting pre-link ThinLTO bitcode">,
   MarshallingInfoString<CodeGenOpts<"ThinLinkBitcodeFile">>;
 defm fat_lto_objects : BoolFOption<"fat-lto-objects",
   CodeGenOpts<"FatLTO">, DefaultFalse,
