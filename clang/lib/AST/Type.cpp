@@ -43,6 +43,7 @@
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/FoldingSet.h"
 #include "llvm/ADT/STLExtras.h"
+#include "llvm/ADT/SetVector.h"
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/Support/ErrorHandling.h"
 #include "llvm/Support/MathExtras.h"
@@ -4451,25 +4452,20 @@ TagType::getTemplateArgs(const ASTContext &Ctx) const {
 }
 
 bool RecordType::hasConstFields() const {
-  std::vector<const RecordType *> RecordTypeList;
-  RecordTypeList.push_back(this);
-  unsigned NextToCheckIndex = 0;
+  // Preserve traversal order without scanning all visited types for every field.
+  llvm::SmallSetVector<const RecordType *, 8> RecordTypes;
+  RecordTypes.insert(this);
 
-  while (RecordTypeList.size() > NextToCheckIndex) {
-    for (FieldDecl *FD : RecordTypeList[NextToCheckIndex]
-                             ->getDecl()
-                             ->getDefinitionOrSelf()
-                             ->fields()) {
+  for (size_t Index = 0; Index < RecordTypes.size(); ++Index) {
+    for (FieldDecl *FD :
+         RecordTypes[Index]->getDecl()->getDefinitionOrSelf()->fields()) {
       QualType FieldTy = FD->getType();
       if (FieldTy.isConstQualified())
         return true;
       FieldTy = FieldTy.getCanonicalType();
-      if (const auto *FieldRecTy = FieldTy->getAsCanonical<RecordType>()) {
-        if (!llvm::is_contained(RecordTypeList, FieldRecTy))
-          RecordTypeList.push_back(FieldRecTy);
-      }
+      if (const auto *FieldRecTy = FieldTy->getAsCanonical<RecordType>())
+        RecordTypes.insert(FieldRecTy);
     }
-    ++NextToCheckIndex;
   }
   return false;
 }
