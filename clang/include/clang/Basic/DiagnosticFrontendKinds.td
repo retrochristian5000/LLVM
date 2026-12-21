@@ -65,8 +65,8 @@ def warn_fe_backend_readonly_feature_flag : Warning<
     InGroup<InvalidCommandLineArgument>;
 
 def err_incompatible_fp_eval_method_options : Error<
-    "option 'ffp-eval-method' cannot be used with option "
-    "%select{'fapprox-func'|'mreassociate'|'freciprocal'}0">;
+    "option '-ffp-eval-method=' cannot be used with option "
+    "%select{'-fapprox-func'|'-mreassociate'|'-freciprocal-math'}0">;
 
 def remark_fe_backend_optimization_remark : Remark<"%0">, BackendInfo,
     InGroup<BackendOptimizationRemark>;
