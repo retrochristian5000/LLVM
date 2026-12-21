@@ -134,7 +134,7 @@ def err_fe_unable_to_build_codegen_pipeline : Error<
 def err_fe_thinlto_load_index : Error<
     "unable to load ThinLTO index file '%0': %1">;
 def err_fe_thinlto_backend : Error<
-    "ThinLTO backend failed for '%0' using index '%1': %2">;
+    "unable to run ThinLTO backend for '%0' using index '%1': %2">;
 def err_fe_unable_to_open_output : Error<
     "unable to open output file '%0': '%1'">;
 def warn_fe_macro_contains_embedded_newline : Warning<
