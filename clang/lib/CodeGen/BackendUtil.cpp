@@ -667,6 +667,9 @@ static OptimizationLevel mapToLevel(const CodeGenOptions &Opts) {
 
 static void addKCFIPass(const Triple &TargetTriple, const LangOptions &LangOpts,
                         PassBuilder &PB) {
+  if (!LangOpts.Sanitize.has(SanitizerKind::KCFI))
+    return;
+
   // If the back-end supports KCFI operand bundle lowering, skip KCFIPass.
   if (TargetTriple.getArch() == llvm::Triple::x86_64 ||
       TargetTriple.isAArch64(64) || TargetTriple.isRISCV() ||
@@ -675,18 +678,16 @@ static void addKCFIPass(const Triple &TargetTriple, const LangOptions &LangOpts,
 
   // Ensure we lower KCFI operand bundles with -O0.
   PB.registerOptimizerLastEPCallback(
-      [&](ModulePassManager &MPM, OptimizationLevel Level, ThinOrFullLTOPhase) {
-        if (Level == OptimizationLevel::O0 &&
-            LangOpts.Sanitize.has(SanitizerKind::KCFI))
+      [](ModulePassManager &MPM, OptimizationLevel Level, ThinOrFullLTOPhase) {
+        if (Level == OptimizationLevel::O0)
           MPM.addPass(createModuleToFunctionPassAdaptor(KCFIPass()));
       });
 
-  // When optimizations are requested, run KCIFPass after InstCombine to
+  // When optimizations are requested, run KCFIPass after InstCombine to
   // avoid unnecessary checks.
   PB.registerPeepholeEPCallback(
-      [&](FunctionPassManager &FPM, OptimizationLevel Level) {
-        if (Level != OptimizationLevel::O0 &&
-            LangOpts.Sanitize.has(SanitizerKind::KCFI))
+      [](FunctionPassManager &FPM, OptimizationLevel Level) {
+        if (Level != OptimizationLevel::O0)
           FPM.addPass(KCFIPass());
       });
 }
@@ -694,6 +695,11 @@ static void addKCFIPass(const Triple &TargetTriple, const LangOptions &LangOpts,
 static void addSanitizers(const Triple &TargetTriple,
                           const CodeGenOptions &CodeGenOpts,
                           const LangOptions &LangOpts, PassBuilder &PB) {
+  // Coverage and metadata can be enabled without any -fsanitize option.
+  if (LangOpts.Sanitize.empty() && !CodeGenOpts.hasSanitizeCoverage() &&
+      !CodeGenOpts.hasSanitizeBinaryMetadata())
+    return;
+
   auto SanitizersCallback = [&](ModulePassManager &MPM, OptimizationLevel Level,
                                 ThinOrFullLTOPhase) {
     if (CodeGenOpts.hasSanitizeCoverage()) {
@@ -1087,18 +1093,15 @@ void EmitAssemblyHelper::RunOptimizationPipeline(
       addKCFIPass(TargetTriple, LangOpts, PB);
       addLowerAllowCheckPass(CodeGenOpts, LangOpts, PB);
 
-      PB.registerPipelineStartEPCallback(
-          [&](ModulePassManager &MPM, OptimizationLevel Level) {
-            if (Level == OptimizationLevel::O0 &&
-                LangOpts.Sanitize.has(SanitizerKind::AllocToken)) {
-              // With the default O0 pipeline, LibFunc attrs are not inferred,
-              // so we insert it here because we need it for accurate memory
-              // allocation function detection with -fsanitize=alloc-token.
-              // Note: This could also be added to the default O0 pipeline, but
-              // has a non-trivial effect on generated IR size (attributes).
-              MPM.addPass(InferFunctionAttrsPass());
-            }
-          });
+      if (LangOpts.Sanitize.has(SanitizerKind::AllocToken)) {
+        // The default O0 pipeline doesn't infer library function attributes.
+        // AllocToken needs them to identify allocation functions.
+        PB.registerPipelineStartEPCallback(
+            [](ModulePassManager &MPM, OptimizationLevel PipelineLevel) {
+              if (PipelineLevel == OptimizationLevel::O0)
+                MPM.addPass(InferFunctionAttrsPass());
+            });
+      }
     }
 
     if (std::optional<GCOVOptions> Options =
