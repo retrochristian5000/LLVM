@@ -60,6 +60,7 @@
 #include "llvm/TargetParser/RISCVISAInfo.h"
 #include "llvm/TargetParser/RISCVTargetParser.h"
 #include <cctype>
+#include <cstdint>
 #include <iterator>
 
 using namespace clang::driver;
@@ -3874,10 +3875,12 @@ static void RenderTrivialAutoVarInitOptions(const Driver &D,
       D.Diag(diag::err_drv_trivial_auto_var_init_stop_after_missing_dependency);
     A->claim();
     StringRef Val = A->getValue();
-    if (std::stoi(Val.str()) <= 0)
+    // Match cc1's unsigned integer parser, including base detection.
+    uint32_t Limit;
+    if (Val.getAsInteger(0, Limit) || Limit == 0)
       D.Diag(diag::err_drv_trivial_auto_var_init_stop_after_invalid_value);
-    CmdArgs.push_back(
-        Args.MakeArgString("-ftrivial-auto-var-init-stop-after=" + Val));
+    else
+      A->render(Args, CmdArgs);
   }
 
   if (Arg *A = Args.getLastArg(options::OPT_ftrivial_auto_var_init_max_size)) {
@@ -3888,10 +3891,11 @@ static void RenderTrivialAutoVarInitOptions(const Driver &D,
       D.Diag(diag::err_drv_trivial_auto_var_init_max_size_missing_dependency);
     A->claim();
     StringRef Val = A->getValue();
-    if (std::stoi(Val.str()) <= 0)
+    uint32_t Limit;
+    if (Val.getAsInteger(0, Limit) || Limit == 0)
       D.Diag(diag::err_drv_trivial_auto_var_init_max_size_invalid_value);
-    CmdArgs.push_back(
-        Args.MakeArgString("-ftrivial-auto-var-init-max-size=" + Val));
+    else
+      A->render(Args, CmdArgs);
   }
 }
 
