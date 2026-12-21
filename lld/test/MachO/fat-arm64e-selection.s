@@ -41,6 +41,28 @@
 # FALLBACK: pointer_format = 12 (DYLD_CHAINED_PTR_ARM64E_USERLAND24)
 # FALLBACK: _only_a
 #
+## Strict subtype matching applies to the binary dylib as well as to
+## universal slice selection. It must not affect exact arm64e matches.
+# RUN: env LD_DYLIB_CPU_SUBTYPES_MUST_MATCH=1 %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -fixup_chains %t/client-e.o %t/lib-arm64e.dylib -o %t/strict-thin-exact.dylib
+# RUN: env LD_DYLIB_CPU_SUBTYPES_MUST_MATCH=1 %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -fixup_chains %t/client-e.o %t/fat64-both.dylib -o %t/strict-fat-exact.dylib
+# RUN: not env LD_DYLIB_CPU_SUBTYPES_MUST_MATCH=1 %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -fixup_chains %t/client-a.o %t/lib-arm64.dylib -o %t/strict-thin-mismatch.dylib 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=STRICT-THIN
+# STRICT-THIN: lib-arm64.dylib: dylib CPU subtype does not match target architecture arm64e (LD_DYLIB_CPU_SUBTYPES_MUST_MATCH is set)
+# RUN: not env LD_DYLIB_CPU_SUBTYPES_MUST_MATCH=1 %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -u _only_e %t/lib-arm64e.dylib -o %t/strict-thin-reverse.dylib 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=STRICT-THIN-REVERSE
+# STRICT-THIN-REVERSE: lib-arm64e.dylib: dylib CPU subtype does not match target architecture arm64 (LD_DYLIB_CPU_SUBTYPES_MUST_MATCH is set)
+# RUN: not env LD_DYLIB_CPU_SUBTYPES_MUST_MATCH=1 %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -fixup_chains %t/client-a.o %t/fat32-arm64.dylib -o %t/strict-fat32-mismatch.dylib 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=STRICT-FAT
+# RUN: not env LD_DYLIB_CPU_SUBTYPES_MUST_MATCH=1 %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -fixup_chains %t/client-a.o %t/fat64-arm64.dylib -o %t/strict-fat64-mismatch.dylib 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=STRICT-FAT
+# STRICT-FAT: ignoring file because it is universal (arm64) but does not contain the arm64e architecture
+#
 ## Ordinary arm64 remains the default target; never promote it merely because
 ## a FAT32/FAT64 input carries an arm64e slice. Exact arm64 wins, and an
 ## arm64e-only dylib is NOT an acceptable reverse ABI fallback.

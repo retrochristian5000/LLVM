@@ -330,8 +330,8 @@ std::optional<MemoryBufferRef> macho::readFile(StringRef path) {
     // executable with -bundle_loader), but it cannot link an ordinary arm64
     // object or archive as arm64e: their relocation and PAC ABIs differ.
     // Only consider this fallback when there is no exact arm64e slice.
-    if (config->arch() != AK_arm64e || cpuType != CPU_TYPE_ARM64 ||
-        subtype != CPU_SUBTYPE_ARM64_ALL ||
+    if (config->forceExactCpuSubtypeMatch || config->arch() != AK_arm64e ||
+        cpuType != CPU_TYPE_ARM64 || subtype != CPU_SUBTYPE_ARM64_ALL ||
         slice.getSize() < sizeof(mach_header_64))
       continue;
 
@@ -1944,6 +1944,16 @@ DylibFile::DylibFile(MemoryBufferRef mb, DylibFile *umbrella,
     error(toString(this) +
           ": unsupported arm64e dylib pointer-authentication ABI; "
           "expected versioned user ABI 0");
+    return;
+  }
+
+  if (config->forceExactCpuSubtypeMatch && hdr->cputype == CPU_TYPE_ARM64 &&
+      (hdr->cpusubtype & ~CPU_SUBTYPE_MASK) !=
+          static_cast<uint32_t>(target->cpuSubtype)) {
+    error(toString(this) +
+          ": dylib CPU subtype does not match target architecture " +
+          getArchitectureName(config->arch()) +
+          " (LD_DYLIB_CPU_SUBTYPES_MUST_MATCH is set)");
     return;
   }
 
