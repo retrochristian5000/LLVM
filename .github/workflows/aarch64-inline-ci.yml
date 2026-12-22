@@ -1,0 +1,95 @@
+name: AArch64 inliner CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/aarch64-inline-ci.yml'
+      - 'llvm/lib/Target/AArch64/AArch64TargetTransformInfo.*'
+      - 'llvm/include/llvm/CodeGen/BasicTTIImpl.h'
+      - 'llvm/lib/Analysis/InlineCost.cpp'
+      - 'llvm/test/Transforms/Inline/AArch64/**'
+  workflow_dispatch:
+    inputs:
+      llvm_revision:
+        description: Full commit SHA in this fork (defaults to the selected branch tip)
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Build and test arm64 and arm64e inlining
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Select and verify LLVM revision
+        shell: bash
+        env:
+          REQUESTED_REVISION: ${{ inputs.llvm_revision }}
+        run: |
+          set -euo pipefail
+          revision="$REQUESTED_REVISION"
+          # A workflow-only push can request validation of a staged commit
+          # without moving a downstream submodule or creating a branch.
+          if [[ -z "$revision" && "$GITHUB_EVENT_NAME" == push ]]; then
+            revision="$(git log -1 --format=%B | git interpret-trailers --parse |
+              sed -n 's/^LLVM-CI-Revision: //p')"
+          fi
+          revision="${revision:-$GITHUB_SHA}"
+          if [[ ! "$revision" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'LLVM revision must be one full Git commit SHA.' >&2
+            exit 1
+          fi
+          if [[ "$revision" != "$GITHUB_SHA" ]]; then
+            git fetch --no-tags --depth=1 origin "$revision"
+            git checkout --detach FETCH_HEAD
+          fi
+          test "$(git rev-parse HEAD)" = "$revision"
+          printf 'LLVM source: %s\n' "$revision" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Install the lower-memory linker
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends lld
+
+      - name: Compile the AArch64 optimizer
+        run: |
+          cmake -S llvm -B build-inline -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS_RELEASE='-O1 -DNDEBUG' \
+            -DCMAKE_CXX_FLAGS_RELEASE='-O1 -DNDEBUG' \
+            -DLLVM_TARGETS_TO_BUILD=AArch64 \
+            -DLLVM_USE_LINKER=lld \
+            -DLLVM_PARALLEL_LINK_JOBS=1 \
+            -DLLVM_ENABLE_ASSERTIONS=ON \
+            -DLLVM_INCLUDE_TESTS=OFF \
+            -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF
+          cmake --build build-inline --parallel 4 --target opt FileCheck
+
+      - name: Check inlining on arm64 and arm64e
+        shell: bash
+        run: |
+          set -euo pipefail
+          tests=llvm/test/Transforms/Inline/AArch64
+          opt=build-inline/bin/opt
+          check=build-inline/bin/FileCheck
+          matching="$tests/inline-matching-subtarget-attrs.ll"
+          # Revisions predating the new regression already cover feature mismatch.
+          if [[ ! -f "$matching" ]]; then
+            matching="$tests/inline-target-attr.ll"
+          fi
+          for triple in arm64-apple-macos14 arm64e-apple-macos14; do
+            "$opt" -mtriple="$triple" -passes=inline -S "$matching" |
+              "$check" "$matching"
+          done
+          for name in sme-pstatesm-attrs sme-pstateza-attrs; do
+            "$opt" -mtriple=aarch64-unknown-linux-gnu -mattr=+sme \
+              -passes=inline -S "$tests/$name.ll" |
+              "$check" "$tests/$name.ll"
+          done
