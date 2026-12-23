@@ -326,24 +326,31 @@ std::optional<MemoryBufferRef> macho::readFile(StringRef path) {
       continue;
     }
 
-    // An arm64e image may import an ordinary arm64 dylib (or use an arm64
-    // executable with -bundle_loader), but it cannot link an ordinary arm64
-    // object or archive as arm64e: their relocation and PAC ABIs differ.
-    // Only consider this fallback when there is no exact arm64e slice.
-    if (config->forceExactCpuSubtypeMatch || config->arch() != AK_arm64e ||
-        cpuType != CPU_TYPE_ARM64 || subtype != CPU_SUBTYPE_ARM64_ALL ||
+    // Apply the same binary dylib compatibility as the thin-file parser.
+    // ld64 also accepts an arm64e dylib slice for an ordinary arm64 output.
+    // This is link-time symbol import, not permission for dyld to load an
+    // incompatible image with pointer authentication enabled. Never merge
+    // relocatable objects or archives across these ABIs.
+    if (config->forceExactCpuSubtypeMatch || cpuType != CPU_TYPE_ARM64 ||
         slice.getSize() < sizeof(mach_header_64))
+      continue;
+
+    const bool arm64ForArm64e = config->arch() == AK_arm64e &&
+                              subtype == CPU_SUBTYPE_ARM64_ALL;
+    const bool arm64eForArm64 = config->arch() == AK_arm64 &&
+                              subtype == CPU_SUBTYPE_ARM64E;
+    if (!arm64ForArm64e && !arm64eForArm64)
       continue;
 
     const char *sliceBuf = buf + slice.getOffset();
     if (read32le(sliceBuf) != MH_MAGIC_64 ||
         read32le(sliceBuf + 4) != CPU_TYPE_ARM64 ||
-        (read32le(sliceBuf + 8) & ~CPU_SUBTYPE_MASK) !=
-            CPU_SUBTYPE_ARM64_ALL)
+        (read32le(sliceBuf + 8) & ~CPU_SUBTYPE_MASK) != subtype)
       continue;
 
     const uint32_t fileType = read32le(sliceBuf + 12);
-    if (fileType == MH_DYLIB || fileType == MH_EXECUTE)
+    if (fileType == MH_DYLIB ||
+        (arm64ForArm64e && fileType == MH_EXECUTE))
       fallbackSlice = slice;
   }
 

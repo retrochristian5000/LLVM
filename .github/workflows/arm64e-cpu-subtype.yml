@@ -21,6 +21,7 @@ on:
       - 'lld/test/MachO/arm64e-x1-dylib-metadata.s'
       - 'lld/test/MachO/arm64e-icf-safe-thunks.s'
       - 'lld/test/MachO/arm64e-dylib-abi.s'
+      - 'lld/test/MachO/fat-arm64e-selection.s'
       - 'llvm/lib/Object/Archive.cpp'
       - 'llvm/lib/Object/MachOObjectFile.cpp'
       - 'llvm/tools/llvm-nm/llvm-nm.cpp'
@@ -64,5 +65,6 @@ jobs:
             lld/test/MachO/arm64e-x1-dylib-metadata.s \
             lld/test/MachO/arm64e-icf-safe-thunks.s \
             lld/test/MachO/arm64e-dylib-abi.s \
+            lld/test/MachO/fat-arm64e-selection.s \
             llvm/test/tools/llvm-ar/lto-kind-from-triple.test \
             llvm/test/tools/llvm-nm/AArch64/macho-arm64e-arch.test

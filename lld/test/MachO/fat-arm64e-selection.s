@@ -2,7 +2,8 @@
 #
 ## Universal input is a container, not a permission to mix object ABIs.
 ## Prefer an exact arm64e slice even if an arm64 dylib appears first. Fallback
-## from arm64e to arm64 is valid only for dylibs (and bundle-loader images).
+## between arm64 and arm64e is valid for dylib imports (and arm64 bundle-loader
+## images in the arm64e link direction). Runtime loading is a separate policy.
 ## Read both FAT_MAGIC and FAT_MAGIC_64 without weakening object ABI checks.
 #
 # RUN: rm -rf %t; split-file %s %t
@@ -10,6 +11,7 @@
 # RUN: llvm-mc -filetype=obj -triple=arm64e-apple-macos -o %t/lib-arm64e.o %t/lib-arm64e.s
 # RUN: llvm-mc -filetype=obj -triple=arm64e-apple-macos -o %t/client-e.o %t/client-e.s
 # RUN: llvm-mc -filetype=obj -triple=arm64e-apple-macos -o %t/client-a.o %t/client-a.s
+# RUN: llvm-mc -filetype=obj -triple=arm64-apple-macos -o %t/client-plain.o %t/client-plain.s
 # RUN: %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
 # RUN:   -dylib -install_name @rpath/libfat.dylib %t/lib-arm64.o -o %t/lib-arm64.dylib
 # RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
@@ -64,8 +66,8 @@
 # STRICT-FAT: ignoring file because it is universal (arm64) but does not contain the arm64e architecture
 #
 ## Ordinary arm64 remains the default target; never promote it merely because
-## a FAT32/FAT64 input carries an arm64e slice. Exact arm64 wins, and an
-## arm64e-only dylib is NOT an acceptable reverse ABI fallback.
+## a FAT32/FAT64 input carries an arm64e slice. Exact arm64 wins, but an
+## arm64e-only dylib may satisfy imports as ld64 permits.
 # RUN: %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
 # RUN:   -dylib -u _only_a %t/fat32-both.dylib -o %t/default32.dylib
 # RUN: %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
@@ -75,13 +77,32 @@
 # DEFAULT-ABI: CpuSubType: CPU_SUBTYPE_ARM64_ALL (0x0)
 # RUN: llvm-lipo -create %t/lib-arm64e.dylib -o %t/only-e32.dylib
 # RUN: llvm-lipo -create -fat64 %t/lib-arm64e.dylib -o %t/only-e64.dylib
-# RUN: not %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
-# RUN:   -dylib -u _only_e %t/only-e32.dylib -o %t/no-reverse32.dylib 2>&1 \
+# RUN: %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -fatal_warnings %t/client-plain.o %t/only-e32.dylib -o %t/reverse32.dylib
+# RUN: %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -fatal_warnings %t/client-plain.o %t/only-e64.dylib -o %t/reverse64.dylib
+# RUN: llvm-readobj --file-headers %t/reverse32.dylib | FileCheck %s --check-prefix=DEFAULT-ABI
+# RUN: llvm-readobj --file-headers %t/reverse64.dylib | FileCheck %s --check-prefix=DEFAULT-ABI
+# RUN: llvm-nm -m %t/reverse32.dylib | FileCheck %s --check-prefix=REVERSE-IMPORT
+# RUN: llvm-nm -m %t/reverse64.dylib | FileCheck %s --check-prefix=REVERSE-IMPORT
+# REVERSE-IMPORT: (undefined) external _only_e (from libfat)
+# RUN: not env LD_DYLIB_CPU_SUBTYPES_MUST_MATCH=1 %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
+# RUN:   -dylib %t/client-plain.o %t/only-e32.dylib -o %t/strict-reverse32.dylib 2>&1 \
 # RUN:   | FileCheck %s --check-prefix=NO-REVERSE-FALLBACK
-# RUN: not %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
-# RUN:   -dylib -u _only_e %t/only-e64.dylib -o %t/no-reverse64.dylib 2>&1 \
+# RUN: not env LD_DYLIB_CPU_SUBTYPES_MUST_MATCH=1 %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
+# RUN:   -dylib %t/client-plain.o %t/only-e64.dylib -o %t/strict-reverse64.dylib 2>&1 \
 # RUN:   | FileCheck %s --check-prefix=NO-REVERSE-FALLBACK
 # NO-REVERSE-FALLBACK: ignoring file because it is universal (arm64e) but does not contain the arm64 architecture
+#
+## An arm64e object is still not a suitable arm64 link input.
+# RUN: llvm-lipo -create %t/lib-arm64e.o -o %t/only-e32.o
+# RUN: llvm-lipo -create -fat64 %t/lib-arm64e.o -o %t/only-e64.o
+# RUN: not %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
+# RUN:   -dylib %t/client-plain.o %t/only-e32.o -o %t/reject-reverse32.dylib 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=NO-REVERSE-FALLBACK
+# RUN: not %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
+# RUN:   -dylib %t/client-plain.o %t/only-e64.o -o %t/reject-reverse64.dylib 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=NO-REVERSE-FALLBACK
 #
 ## Thin or fat arm64 objects remain forbidden from satisfying arm64e symbols.
 # RUN: llvm-lipo -create %t/lib-arm64.o -o %t/fat32-arm64.o
@@ -130,3 +151,10 @@ _only_e:
 .data
 .p2align 3
 .quad _only_e@AUTH(ib,42)
+#
+#--- client-plain.s
+.text
+.globl _caller
+_caller:
+  bl _only_e
+  ret
