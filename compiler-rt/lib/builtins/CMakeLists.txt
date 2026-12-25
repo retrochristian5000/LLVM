@@ -494,7 +494,11 @@ option(COMPILER_RT_ARM_OPTIMIZED_FP
   "On 32-bit Arm, use optimized assembly implementations of FP arithmetic. Likely to increase code size, but be faster." ON)
 
 set(arm_or_thumb2_optimized_fp_SOURCES)
-if(COMPILER_RT_ARM_OPTIMIZED_FP AND BUILTIN_SUPPORTED_ARCH MATCHES "arm")
+# The implicit-IT flag is specific to AArch32/Thumb. Match the ARM32
+# inventory exactly: arm64, arm64e and arm64ec are not Thumb targets,
+# even when building a multi-architecture runtime.
+list_intersect(arm32_builtin_archs ARM32 BUILTIN_SUPPORTED_ARCH)
+if(COMPILER_RT_ARM_OPTIMIZED_FP AND arm32_builtin_archs)
   check_assembler_flag(COMPILER_RT_HAS_MIMPLICIT_IT -mimplicit-it=always)
   if(COMPILER_RT_HAS_MIMPLICIT_IT)
     set(implicit_it_flag -mimplicit-it=always)
