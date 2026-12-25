@@ -10,6 +10,8 @@ on:
       - 'compiler-rt/cmake/tests/arm-implicit-it-isolation.py'
       - 'compiler-rt/cmake/Modules/CompilerRTDarwinUtils.cmake'
       - 'compiler-rt/cmake/base-config-ix.cmake'
+      - 'compiler-rt/cmake/config-ix.cmake'
+      - 'compiler-rt/cmake/tests/native-darwin-sanitizer-deployment.py'
       - 'compiler-rt/cmake/tests/native-darwin-arch-isolation.cmake'
       - 'compiler-rt/cmake/tests/ios-sdk-option-isolation.py'
       - 'compiler-rt/cmake/tests/darwin-sysroot-condition.py'
@@ -30,3 +32,5 @@ jobs:
         run: python3 compiler-rt/cmake/tests/darwin-sysroot-condition.py
       - name: Restrict Thumb implicit-IT assembler flag to ARM32
         run: python3 compiler-rt/cmake/tests/arm-implicit-it-isolation.py
+      - name: Keep native sanitizer deployment and ABI probes in sync
+        run: python3 compiler-rt/cmake/tests/native-darwin-sanitizer-deployment.py

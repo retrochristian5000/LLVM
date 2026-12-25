@@ -333,7 +333,8 @@ function(get_test_cflags_for_apple_platform platform arch cflags_out)
   set(test_cflags "")
   get_target_flags_for_arch(${arch} test_cflags)
 
-  if (NOT "${arch}" STREQUAL "arm64e")
+  if (NOT "${arch}" STREQUAL "arm64e" OR
+      (native_macos_sanitizers AND "${platform}" STREQUAL "osx"))
     list(APPEND test_cflags ${DARWIN_${platform}_CFLAGS})
   else()
     # arm64e is not currently ABI stable so we need to build for the
@@ -496,24 +497,59 @@ if(APPLE)
   string(REGEX MATCH "${DARWIN_osx_MIN_VER_FLAG}=([.0-9]+)"
          MACOSX_VERSION_MIN_FLAG "${CMAKE_CXX_FLAGS}")
 
-  if(NOT SANITIZER_MIN_OSX_VERSION)
-    if(MACOSX_VERSION_MIN_FLAG)
-      set(MIN_OSX_VERSION "${CMAKE_MATCH_1}")
-    elseif(CMAKE_OSX_DEPLOYMENT_TARGET)
-      set(MIN_OSX_VERSION ${CMAKE_OSX_DEPLOYMENT_TARGET})
-    else()
-      set(MIN_OSX_VERSION ${DEFAULT_SANITIZER_MIN_OSX_VERSION})
+  # A managed native runtime must follow the parent LLVM deployment.
+  # An ExternalProject CMake cache can outlive an SDK or target upgrade.
+  # Arm64e's pointer-authentication ABI makes silently retaining a prior
+  # sanitizer deployment particularly unsafe.
+  set(native_macos_sanitizers FALSE)
+  if(COMPILER_RT_DARWIN_NATIVE_ARCH_ONLY AND CMAKE_HOST_APPLE AND
+     CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT CMAKE_CROSSCOMPILING)
+    set(native_macos_sanitizers TRUE)
+    if(NOT CMAKE_OSX_DEPLOYMENT_TARGET MATCHES "^[0-9]+([.][0-9]+)?([.][0-9]+)?$" OR
+       CMAKE_OSX_DEPLOYMENT_TARGET VERSION_LESS "10.7")
+      message(FATAL_ERROR
+        "Invalid native macOS sanitizer deployment: ${CMAKE_OSX_DEPLOYMENT_TARGET}")
+    endif()
+    # CMake and the driver must not receive conflicting explicit minimum
+    # versions. Check every occurrence, not just the first C++ flag.
+    foreach(flag_var CMAKE_C_FLAGS CMAKE_CXX_FLAGS
+                     CMAKE_C_FLAGS_RELEASE CMAKE_CXX_FLAGS_RELEASE)
+      separate_arguments(native_flags UNIX_COMMAND "${${flag_var}}")
+      foreach(flag IN LISTS native_flags)
+        if(flag MATCHES "^-mmacosx?-version-min=(.*)$")
+          set(flag_version "${CMAKE_MATCH_1}")
+          if(NOT flag_version MATCHES "^[0-9]+([.][0-9]+)?([.][0-9]+)?$" OR
+             NOT flag_version VERSION_EQUAL CMAKE_OSX_DEPLOYMENT_TARGET)
+            message(FATAL_ERROR
+              "Conflicting native macOS sanitizer deployment: ${flag_var} "
+              "contains ${flag}, expected ${CMAKE_OSX_DEPLOYMENT_TARGET}")
+          endif()
+        endif()
+      endforeach()
+    endforeach()
+    set(SANITIZER_MIN_OSX_VERSION "${CMAKE_OSX_DEPLOYMENT_TARGET}" CACHE STRING
+      "Minimum OS X version to target for native sanitizers." FORCE)
+    set(SANITIZER_MIN_OSX_VERSION "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+  else()
+    if(NOT SANITIZER_MIN_OSX_VERSION)
+      if(MACOSX_VERSION_MIN_FLAG)
+        set(MIN_OSX_VERSION "${CMAKE_MATCH_1}")
+      elseif(CMAKE_OSX_DEPLOYMENT_TARGET)
+        set(MIN_OSX_VERSION ${CMAKE_OSX_DEPLOYMENT_TARGET})
+      else()
+        set(MIN_OSX_VERSION ${DEFAULT_SANITIZER_MIN_OSX_VERSION})
+      endif()
+
+      # Note: In order to target x86_64h on OS X the minimum deployment target must
+      # be 10.8 or higher.
+      if(MIN_OSX_VERSION VERSION_LESS "10.7")
+        message(FATAL_ERROR "macOS deployment target '${SANITIZER_MIN_OSX_VERSION}' is too old.")
+      endif()
     endif()
 
-    # Note: In order to target x86_64h on OS X the minimum deployment target must
-    # be 10.8 or higher.
-    if(MIN_OSX_VERSION VERSION_LESS "10.7")
-      message(FATAL_ERROR "macOS deployment target '${SANITIZER_MIN_OSX_VERSION}' is too old.")
-    endif()
+    set(SANITIZER_MIN_OSX_VERSION "${MIN_OSX_VERSION}" CACHE STRING
+      "Minimum OS X version to target (e.g. 10.10) for sanitizers.")
   endif()
-
-  set(SANITIZER_MIN_OSX_VERSION "${MIN_OSX_VERSION}" CACHE STRING
-    "Minimum OS X version to target (e.g. 10.10) for sanitizers.")
 
   # We're setting the flag manually for each target OS
   set(CMAKE_OSX_DEPLOYMENT_TARGET "")
@@ -545,7 +581,9 @@ if(APPLE)
   darwin_get_toolchain_supported_archs(toolchain_arches)
   message(STATUS "Toolchain supported arches: ${toolchain_arches}")
 
-  if(NOT MACOSX_VERSION_MIN_FLAG)
+  # Native mode always probes the selected architectures, even if the
+  # caller provided an equivalent explicit deployment flag.
+  if(native_macos_sanitizers OR NOT MACOSX_VERSION_MIN_FLAG)
     darwin_test_archs(osx
       DARWIN_osx_ARCHS
       ${toolchain_arches})

@@ -181,6 +181,15 @@ function(darwin_test_archs os valid_archs)
     list(REMOVE_DUPLICATES native_archs)
   endif()
   set(native_arch_cache_key "${valid_archs}_NATIVE_ARCH_SELECTION")
+  set(native_probe_cache_key "${valid_archs}_NATIVE_PROBE_IDENTITY")
+  # A matching architecture list alone cannot prove the new deployment,
+  # SDK or compiler still admits that ABI. Use a compact non-list cache key.
+  string(CONCAT native_probe_inputs
+    "${CMAKE_C_COMPILER}|${CMAKE_C_COMPILER_VERSION}|"
+    "${CMAKE_C_COMPILER_TARGET}|${CMAKE_C_FLAGS}|${CMAKE_EXE_LINKER_FLAGS}|"
+    "${DARWIN_${os}_SYSROOT}|${DARWIN_${os}_CFLAGS}|${DARWIN_${os}_LINK_FLAGS}|"
+    "${TEST_COMPILE_ONLY}")
+  string(SHA256 native_probe_identity "${native_probe_inputs}")
 
   # Native macOS host tools should not probe legacy i386/x86_64 runtime
   # slices when the selected Mach-O ABI is arm64 or arm64e. This is opt-in
@@ -219,7 +228,9 @@ function(darwin_test_archs os valid_archs)
       # re-probe the newly selected second slice, even if arm64 was cached.
       set(invalid_cache FALSE)
       if(NOT DEFINED ${native_arch_cache_key} OR
-         NOT "${${native_arch_cache_key}}" STREQUAL "${native_archs}")
+         NOT "${${native_arch_cache_key}}" STREQUAL "${native_archs}" OR
+         NOT DEFINED ${native_probe_cache_key} OR
+         NOT "${${native_probe_cache_key}}" STREQUAL "${native_probe_identity}")
         set(invalid_cache TRUE)
       endif()
       foreach(cached_arch IN LISTS ${valid_archs})
@@ -246,6 +257,7 @@ function(darwin_test_archs os valid_archs)
     unset(${valid_archs} CACHE)
     unset(${valid_archs})
     unset(${native_arch_cache_key} CACHE)
+    unset(${native_probe_cache_key} CACHE)
   endif()
 
   if(${valid_archs})
@@ -326,6 +338,8 @@ function(darwin_test_archs os valid_archs)
   if(native_arch_limit)
     set(${native_arch_cache_key} "${native_archs}" CACHE INTERNAL
         "Selected native macOS runtime ABI set for ${os}" FORCE)
+    set(${native_probe_cache_key} "${native_probe_identity}" CACHE INTERNAL
+        "Selected native macOS runtime probe inputs for ${os}" FORCE)
   endif()
 endfunction()
 
