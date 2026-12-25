@@ -268,6 +268,28 @@ static bool checkArm64ObjectABI(const ObjFile *file, const Header *hdr) {
 // Theoretically this caching could be more efficient by hoisting it, but that
 // would require altering many callers to track the state.
 DenseMap<CachedHashStringRef, MemoryBufferRef> macho::cachedReads;
+// A FAT container must not make an otherwise link-compatible dylib
+// unusable. ARM64_V8 is also an ordinary ARM64 subtype, not a PAC ABI.
+// Prefer the generic ARM64 slice for arm64e and ARM64_V8 over an arm64e
+// fallback for plain arm64. Exact slices are selected separately.
+static unsigned arm64DylibFallbackPriority(Architecture arch,
+                                            uint32_t subtype,
+                                            uint32_t fileType) {
+  if (arch == AK_arm64e) {
+    if (subtype == CPU_SUBTYPE_ARM64_ALL &&
+        (fileType == MH_DYLIB || fileType == MH_EXECUTE))
+      return 2;
+    if (subtype == CPU_SUBTYPE_ARM64_V8 && fileType == MH_DYLIB)
+      return 1;
+  } else if (arch == AK_arm64 && fileType == MH_DYLIB) {
+    if (subtype == CPU_SUBTYPE_ARM64_V8)
+      return 2;
+    if (subtype == CPU_SUBTYPE_ARM64E)
+      return 1;
+  }
+  return 0;
+}
+
 // Open a given file path and return it as a memory-mapped file.
 std::optional<MemoryBufferRef> macho::readFile(StringRef path) {
   CachedHashStringRef key(path);
@@ -309,6 +331,7 @@ std::optional<MemoryBufferRef> macho::readFile(StringRef path) {
   using Slice = object::MachOUniversalBinary::ObjectForArch;
   std::optional<Slice> exactSlice;
   std::optional<Slice> fallbackSlice;
+  unsigned fallbackPriority = 0;
   std::vector<StringRef> archs;
 
   for (const Slice &slice : universal.objects()) {
@@ -335,13 +358,6 @@ std::optional<MemoryBufferRef> macho::readFile(StringRef path) {
         slice.getSize() < sizeof(mach_header_64))
       continue;
 
-    const bool arm64ForArm64e = config->arch() == AK_arm64e &&
-                              subtype == CPU_SUBTYPE_ARM64_ALL;
-    const bool arm64eForArm64 = config->arch() == AK_arm64 &&
-                              subtype == CPU_SUBTYPE_ARM64E;
-    if (!arm64ForArm64e && !arm64eForArm64)
-      continue;
-
     const char *sliceBuf = buf + slice.getOffset();
     if (read32le(sliceBuf) != MH_MAGIC_64 ||
         read32le(sliceBuf + 4) != CPU_TYPE_ARM64 ||
@@ -349,9 +365,12 @@ std::optional<MemoryBufferRef> macho::readFile(StringRef path) {
       continue;
 
     const uint32_t fileType = read32le(sliceBuf + 12);
-    if (fileType == MH_DYLIB ||
-        (arm64ForArm64e && fileType == MH_EXECUTE))
+    const unsigned priority =
+        arm64DylibFallbackPriority(config->arch(), subtype, fileType);
+    if (priority > fallbackPriority) {
       fallbackSlice = slice;
+      fallbackPriority = priority;
+    }
   }
 
   const std::optional<Slice> &chosen =

@@ -23,6 +23,7 @@ on:
       - 'lld/test/MachO/arm64e-dylib-abi.s'
       - 'lld/test/MachO/fat-arm64e-selection.s'
       - 'lld/test/MachO/arm64e-tapi-rpath.s'
+      - 'lld/test/MachO/fat-arm64-v8-dylib.s'
       - 'llvm/lib/Object/Archive.cpp'
       - 'llvm/lib/Object/MachOObjectFile.cpp'
       - 'llvm/tools/llvm-nm/llvm-nm.cpp'
@@ -68,5 +69,6 @@ jobs:
             lld/test/MachO/arm64e-dylib-abi.s \
             lld/test/MachO/fat-arm64e-selection.s \
             lld/test/MachO/arm64e-tapi-rpath.s \
+            lld/test/MachO/fat-arm64-v8-dylib.s \
             llvm/test/tools/llvm-ar/lto-kind-from-triple.test \
             llvm/test/tools/llvm-nm/AArch64/macho-arm64e-arch.test
