@@ -2080,6 +2080,9 @@ constexpr std::array<StringRef, 3> skipPlatformChecks{
 
 static bool isArchABICompatible(ArchitectureSet archSet,
                                 Architecture targetArch) {
+  if (config->forceExactCpuSubtypeMatch)
+    return archSet.has(targetArch);
+
   uint32_t cpuType;
   uint32_t targetCpuType;
   std::tie(targetCpuType, std::ignore) = getCPUTypeFromArchitecture(targetArch);
@@ -2124,6 +2127,20 @@ static bool isTargetPlatformArchCompatible(
   return isArchABICompatible(archSet, target.Arch);
 }
 
+// The text stub describes the same slices as its binary dylib. If there
+// is no exact slice, use the compatible slice's run paths to locate its
+// reexports. Do not borrow a sibling slice's or another platform's paths
+// when the exact target exists.
+static bool isTapiRunpathCompatible(const Target &rpathTarget,
+                                    const Target &linkTarget,
+                                    bool hasExactTarget) {
+  if (rpathTarget == linkTarget)
+    return true;
+  return !hasExactTarget && rpathTarget.Platform == linkTarget.Platform &&
+         isArchABICompatible(ArchitectureSet(rpathTarget.Arch),
+                             linkTarget.Arch);
+}
+
 DylibFile::DylibFile(const InterfaceFile &interface, DylibFile *umbrella,
                      bool isBundleLoader, bool explicitlyLinked)
     : InputFile(DylibKind, interface), refState(RefState::Unreferenced),
@@ -2137,8 +2154,10 @@ DylibFile::DylibFile(const InterfaceFile &interface, DylibFile *umbrella,
   installName = saver().save(interface.getInstallName());
   compatibilityVersion = interface.getCompatibilityVersion().rawValue();
   currentVersion = interface.getCurrentVersion().rawValue();
+  const Target &linkTarget = config->platformInfo.target;
+  const bool hasExactTarget = is_contained(interface.targets(), linkTarget);
   for (const auto &rpath : interface.rpaths())
-    if (rpath.first == config->platformInfo.target)
+    if (isTapiRunpathCompatible(rpath.first, linkTarget, hasExactTarget))
       rpaths.push_back(saver().save(rpath.second));
 
   if (config->printEachFile)
