@@ -387,6 +387,10 @@ def TuneOlympus : SubtargetFeature<"olympus", "ARMProcFamily", "Olympus",
                                    FeatureUseFixedOverScalableIfEqualCost,
                                    FeatureMaxInterleaveFactor4]>;
 
+// Apple processor-family identities select scheduling and cost heuristics.
+// They are not ISA features: cross-module inlining must still test the
+// actual extensions and ABI-sensitive implied features, but not the tuning
+// family itself. Keep these per-CPU tuning records distinct for codegen.
 def TuneAppleA7  : SubtargetFeature<"apple-a7", "ARMProcFamily", "AppleA7",
                                     "Apple A7 (the CPU formerly known as Cyclone)",
                                     [FeatureAlternateSExtLoadCVTF32Pattern,
@@ -402,21 +406,21 @@ def TuneAppleA7  : SubtargetFeature<"apple-a7", "ARMProcFamily", "AppleA7",
                                     FeatureZCZeroingGPR32,
                                     FeatureZCZeroingGPR64,
                                     FeatureNoZCZeroingFPR64,
-                                    FeatureZCZeroingFPR128]>;
+                                    FeatureZCZeroingFPR128], InlineIgnore>;
 
 def TuneAppleA10 : SubtargetFeature<"apple-a10", "ARMProcFamily", "AppleA10",
                                     "Apple A10",
                                     !listremove(TuneAppleA7.Implies,
-                                    [FeatureZCZeroingFPWorkaround])>;
+                                    [FeatureZCZeroingFPWorkaround]), InlineIgnore>;
 
 def TuneAppleA11 : SubtargetFeature<"apple-a11", "ARMProcFamily", "AppleA11",
-                                    "Apple A11", TuneAppleA10.Implies>;
+                                    "Apple A11", TuneAppleA10.Implies, InlineIgnore>;
 
 def TuneAppleA12 : SubtargetFeature<"apple-a12", "ARMProcFamily", "AppleA12",
-                                    "Apple A12", TuneAppleA11.Implies>;
+                                    "Apple A12", TuneAppleA11.Implies, InlineIgnore>;
 
 def TuneAppleA13 : SubtargetFeature<"apple-a13", "ARMProcFamily", "AppleA13",
-                                    "Apple A13", TuneAppleA12.Implies>;
+                                    "Apple A13", TuneAppleA12.Implies, InlineIgnore>;
 
 def TuneAppleA14 : SubtargetFeature<"apple-a14", "ARMProcFamily", "AppleA14",
                                     "Apple A14",
@@ -428,29 +432,29 @@ def TuneAppleA14 : SubtargetFeature<"apple-a14", "ARMProcFamily", "AppleA14",
                                     FeatureFuseArithmeticLogic,
                                     FeatureFuseCmpCSel,
                                     FeatureFuseLiterals,
-                                    FeatureMaxInterleaveFactor4])>;
+                                    FeatureMaxInterleaveFactor4]), InlineIgnore>;
 
 def TuneAppleA15 : SubtargetFeature<"apple-a15", "ARMProcFamily", "AppleA15",
                                     "Apple A15",
                                     !listconcat(
                                     !listremove(TuneAppleA14.Implies,
                                     [FeatureAggressiveFMA]),
-                                    [FeatureFuseAdrpAdd])>;
+                                    [FeatureFuseAdrpAdd]), InlineIgnore>;
 
 def TuneAppleA16 : SubtargetFeature<"apple-a16", "ARMProcFamily", "AppleA16",
                                     "Apple A16",
                                     !listconcat(TuneAppleA15.Implies,
-                                    [FeatureFuseFCmpFCSel])>;
+                                    [FeatureFuseFCmpFCSel]), InlineIgnore>;
 
 def TuneAppleA17 : SubtargetFeature<"apple-a17", "ARMProcFamily", "AppleA17",
-                                    "Apple A17", TuneAppleA16.Implies>;
+                                    "Apple A17", TuneAppleA16.Implies, InlineIgnore>;
 
 def TuneAppleM4 : SubtargetFeature<"apple-m4", "ARMProcFamily", "AppleM4",
                                     "Apple M4",
                                     !listconcat(
                                     !listremove(TuneAppleA17.Implies,
                                     [FeatureStorePairSuppress]),
-                                    [FeatureFuseAppleSMECompute])>;
+                                    [FeatureFuseAppleSMECompute]), InlineIgnore>;
 
 // A18 (TUPAI) and A18 Pro (TAHITI) have distinct processor identities.
 // Keep the A18 profile's existing tuning behavior for compatibility.
@@ -458,14 +462,14 @@ def TuneAppleM4 : SubtargetFeature<"apple-m4", "ARMProcFamily", "AppleM4",
 // those heuristics do not establish measured behavior on TAHITI.  Its
 // instruction availability remains independently defined by AppleA18Pro.
 def TuneAppleA18 : SubtargetFeature<"apple-a18", "ARMProcFamily", "AppleA18",
-                                    "Apple A18", TuneAppleM4.Implies>;
+                                    "Apple A18", TuneAppleM4.Implies, InlineIgnore>;
 def TuneAppleA18Pro : SubtargetFeature<"apple-a18-pro", "ARMProcFamily",
-                                       "AppleA18Pro", "Apple A18 Pro", []>;
+                                       "AppleA18Pro", "Apple A18 Pro", [], InlineIgnore>;
 
 def TuneAppleM5 : SubtargetFeature<"apple-m5", "ARMProcFamily", "AppleM5",
                                     "Apple M5",
                                     !listconcat(TuneAppleM4.Implies,
-                                    [FeatureFuseFMinFMax])>;
+                                    [FeatureFuseFMinFMax]), InlineIgnore>;
 
 def TuneExynosM3 : SubtargetFeature<"exynosm3", "ARMProcFamily", "ExynosM3",
                                     "Samsung Exynos-M3 processors",
