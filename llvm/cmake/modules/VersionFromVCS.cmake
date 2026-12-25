@@ -73,3 +73,46 @@ your token (see https://git-scm.com/docs/gitcredentials for alternatives).")
     message(WARNING "Git not found. Version cannot be determined.")
   endif()
 endfunction()
+
+# If the sources at the given `path` are under version control, set `out_var`
+# to the the path of a file which will be modified when the VCS revision
+# changes, attempting to create that file if it does not exist; if no such
+# file exists and one cannot be created, instead set `out_var` to the
+# empty string.
+#
+# If the sources are not under version control, do not define `out_var`.
+function(find_first_existing_vc_file path out_var)
+  # Disabled or explicitly supplied version metadata has no VCS dependency.
+  # Clear an old result too: otherwise reused CMake function scope can retain
+  # a stale reflog path and rebuild the generated header unnecessarily.
+  set(${out_var} "" PARENT_SCOPE)
+  if((DEFINED LLVM_APPEND_VC_REV AND NOT LLVM_APPEND_VC_REV) OR
+     LLVM_FORCE_VC_REVISION OR LLVM_FORCE_VC_REPOSITORY OR
+     NOT EXISTS "${path}")
+    return()
+  endif()
+  find_package(Git QUIET)
+  if(GIT_FOUND)
+    execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --git-dir
+      WORKING_DIRECTORY ${path}
+      RESULT_VARIABLE git_result
+      OUTPUT_VARIABLE git_output
+      ERROR_QUIET)
+    if(git_result EQUAL 0)
+      string(STRIP "${git_output}" git_output)
+      get_filename_component(git_dir ${git_output} ABSOLUTE BASE_DIR ${path})
+      # Some branchless cases (e.g. 'repo') may not yet have .git/logs/HEAD
+      if (NOT EXISTS "${git_dir}/logs/HEAD")
+        execute_process(COMMAND ${CMAKE_COMMAND} -E touch HEAD
+          WORKING_DIRECTORY "${git_dir}/logs"
+          RESULT_VARIABLE touch_head_result
+          ERROR_QUIET)
+        if (NOT touch_head_result EQUAL 0)
+          set(${out_var} "" PARENT_SCOPE)
+          return()
+        endif()
+      endif()
+      set(${out_var} "${git_dir}/logs/HEAD" PARENT_SCOPE)
+    endif()
+  endif()
+endfunction()

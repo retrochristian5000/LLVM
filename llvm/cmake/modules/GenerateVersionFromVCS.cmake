@@ -35,14 +35,17 @@ function(append_info name revision repository)
   endif()
 endfunction()
 
+# Discard leftovers from an interrupted header generation; copy_if_different
+# still preserves the final header timestamp when its contents are unchanged.
+file(WRITE "${HEADER_FILE}.tmp" "")
 foreach(name IN LISTS NAMES)
-  if(LLVM_FORCE_VC_REVISION AND LLVM_FORCE_VC_REPOSITORY)
-    set(revision ${LLVM_FORCE_VC_REVISION})
-    set(repository ${LLVM_FORCE_VC_REPOSITORY})
-  elseif(LLVM_FORCE_VC_REVISION)
-    set(revision ${LLVM_FORCE_VC_REVISION})
-  elseif(LLVM_FORCE_VC_REPOSITORY)
-    set(repository ${LLVM_FORCE_VC_REPOSITORY})
+  # LLVM and Clang may have different metadata availability. Never carry a
+  # previous component's values over into this component's generated cache.
+  unset(revision)
+  unset(repository)
+  if(LLVM_FORCE_VC_REVISION OR LLVM_FORCE_VC_REPOSITORY)
+    set(revision "${LLVM_FORCE_VC_REVISION}")
+    set(repository "${LLVM_FORCE_VC_REPOSITORY}")
   elseif(${name}_VC_REPOSITORY AND ${name}_VC_REVISION)
     set(revision ${${name}_VC_REVISION})
     set(repository ${${name}_VC_REPOSITORY})

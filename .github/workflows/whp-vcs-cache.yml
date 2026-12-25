@@ -1,0 +1,23 @@
+name: LLVM VCS metadata cache
+
+on:
+  push:
+    paths:
+      - 'llvm/cmake/modules/AddLLVM.cmake'
+      - 'llvm/cmake/modules/VersionFromVCS.cmake'
+      - 'llvm/cmake/modules/GenerateVersionFromVCS.cmake'
+      - 'llvm/cmake/tests/check-vcs-cache.py'
+      - '.github/workflows/whp-vcs-cache.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cache:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - run: python3 llvm/cmake/tests/check-vcs-cache.py

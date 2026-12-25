@@ -3,6 +3,7 @@ include(LLVMDistributionSupport)
 include(LLVMProcessSources)
 include(LLVM-Config)
 include(DetermineGCCCompatible)
+include(VersionFromVCS)
 
 # get_subproject_title(titlevar)
 #   Set ${outvar} to the title of the current LLVM subproject (Clang, MLIR ...)
@@ -2765,43 +2766,6 @@ function(setup_dependency_debugging name)
 
   set(sandbox_command "sandbox-exec -p '(version 1) (allow default) ${deny_attributes_inc} ${deny_intrinsics_inc}'")
   set_target_properties(${name} PROPERTIES RULE_LAUNCH_COMPILE ${sandbox_command})
-endfunction()
-
-# If the sources at the given `path` are under version control, set `out_var`
-# to the the path of a file which will be modified when the VCS revision
-# changes, attempting to create that file if it does not exist; if no such
-# file exists and one cannot be created, instead set `out_var` to the
-# empty string.
-#
-# If the sources are not under version control, do not define `out_var`.
-function(find_first_existing_vc_file path out_var)
-  if(NOT EXISTS "${path}")
-    return()
-  endif()
-  find_package(Git)
-  if(GIT_FOUND)
-    execute_process(COMMAND ${GIT_EXECUTABLE} rev-parse --git-dir
-      WORKING_DIRECTORY ${path}
-      RESULT_VARIABLE git_result
-      OUTPUT_VARIABLE git_output
-      ERROR_QUIET)
-    if(git_result EQUAL 0)
-      string(STRIP "${git_output}" git_output)
-      get_filename_component(git_dir ${git_output} ABSOLUTE BASE_DIR ${path})
-      # Some branchless cases (e.g. 'repo') may not yet have .git/logs/HEAD
-      if (NOT EXISTS "${git_dir}/logs/HEAD")
-        execute_process(COMMAND ${CMAKE_COMMAND} -E touch HEAD
-          WORKING_DIRECTORY "${git_dir}/logs"
-          RESULT_VARIABLE touch_head_result
-          ERROR_QUIET)
-        if (NOT touch_head_result EQUAL 0)
-          set(${out_var} "" PARENT_SCOPE)
-          return()
-        endif()
-      endif()
-      set(${out_var} "${git_dir}/logs/HEAD" PARENT_SCOPE)
-    endif()
-  endif()
 endfunction()
 
 function(get_host_tool_path tool_name setting_name exe_var_name target_var_name)
