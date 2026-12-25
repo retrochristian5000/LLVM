@@ -13,7 +13,11 @@ foreach(case IN ITEMS
     "arm64-apple-macosx11.0|11.0"
     "arm64e-apple-macosx26.0|26.0"
     "x86_64-apple-macosx13.7.1|13.7.1"
-    "aarch64-apple-macosx26.0.0|26.0")
+    "aarch64-apple-macosx26.0.0|26.0"
+    "arm64e-apple-macosx26|26.0"
+    "arm64e-apple-macos26.0|26.0.0"
+    "arm64-apple-macos15|15.0"
+    "x86_64-apple-macos13.7.1|13.7.1")
   string(REPLACE "|" ";" pair "${case}")
   list(GET pair 0 triple)
   list(GET pair 1 deployment)
@@ -25,7 +29,10 @@ foreach(case IN ITEMS
     "aarch64-apple-ios26.0|26.0"
     "aarch64-apple-ios26.0-simulator|26.0"
     "aarch64-apple-macosx26.0-macabi|26.0"
-    "aarch64-apple-macosx26|26.0"
+    "aarch64-apple-macosx|26.0"
+    "aarch64-apple-macos|26.0"
+    "aarch64-apple-macos26|26.1"
+    "m68k-apple-macos26.0|26.0"
     "aarch64-apple-macosx26.0.0.0|26.0"
     "aarch64-apple-macosx25.0|26.0"
     "aarch64-apple-ipados26.0|26.0"
@@ -117,6 +124,8 @@ endforeach()
 
 set(CMAKE_OSX_ARCHITECTURES arm64e)
 llvm_check_native_macos_toolchain_triples("arm64e-apple-macosx26.0"
+  "arm64e-apple-macosx26.0" "26.0")
+llvm_check_native_macos_toolchain_triples("arm64e-apple-macos26"
   "arm64e-apple-macosx26.0" "26.0")
 set(CMAKE_OSX_ARCHITECTURES arm64)
 llvm_check_native_macos_toolchain_triples("aarch64-apple-macosx26.0"

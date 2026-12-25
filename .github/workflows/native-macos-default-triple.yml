@@ -10,6 +10,7 @@ on:
       - 'llvm/cmake/tests/check-native-macos-host-inference.py'
       - 'llvm/cmake/modules/CheckNativeMacOSTriple.cmake'
       - 'llvm/cmake/tests/check-native-macos-default-triple.cmake'
+      - 'llvm/cmake/tests/check-native-macos-sdk-equivalence.py'
       - '.github/workflows/native-macos-default-triple.yml'
   workflow_dispatch:
 permissions:
@@ -23,3 +24,5 @@ jobs:
         run: cmake -P llvm/cmake/tests/check-native-macos-default-triple.cmake
       - name: Preserve the selected Mach-O host ABI in runtime projects
         run: python3 llvm/cmake/tests/check-native-macos-host-inference.py
+      - name: Accept equivalent native SDK selectors and physical paths
+        run: python3 llvm/cmake/tests/check-native-macos-sdk-equivalence.py

@@ -108,24 +108,27 @@ if(LLVM_MACOS_HOST_SDK_RESOLVE)
     set(_llvm_macos_sdk_origin "xcrun")
   endif()
 
-  if(_llvm_macos_sdk_request STREQUAL "macosx")
+  # xcrun supports both the active SDK name and explicit versioned SDK
+  # selectors. Resolve either through the selected developer tools; the
+  # physical MacOSX SDK and platform header are still validated below.
+  if(_llvm_macos_sdk_request MATCHES "^macosx([0-9]+(\\.[0-9]+)?(\\.[0-9]+)?)?$")
     execute_process(
       COMMAND "${CMAKE_COMMAND}" -E env --unset=SDKROOT xcrun_nocache=1
-              xcrun --sdk macosx --show-sdk-path
+              xcrun --sdk "${_llvm_macos_sdk_request}" --show-sdk-path
       RESULT_VARIABLE _llvm_macos_sdk_status
       OUTPUT_VARIABLE _llvm_macos_sdk_path
       ERROR_VARIABLE _llvm_macos_sdk_error
       OUTPUT_STRIP_TRAILING_WHITESPACE)
     if(NOT _llvm_macos_sdk_status STREQUAL "0")
       message(FATAL_ERROR
-        "Could not resolve the active macOS SDK using xcrun: "
+        "Could not resolve macOS SDK ${_llvm_macos_sdk_request} using xcrun: "
         "${_llvm_macos_sdk_error}")
     endif()
   elseif(IS_ABSOLUTE "${_llvm_macos_sdk_request}")
     set(_llvm_macos_sdk_path "${_llvm_macos_sdk_request}")
   else()
     message(FATAL_ERROR
-      "Native LLVM macOS host SDK must be an absolute path or 'macosx': "
+      "Native LLVM macOS host SDK must be an absolute path or 'macosx' SDK selector (optionally versioned): "
       "${_llvm_macos_sdk_request}")
   endif()
 
@@ -175,6 +178,10 @@ if(LLVM_MACOS_HOST_SDK_RESOLVE)
   # Pass the same selection to child compiler processes and runtime projects.
   set(CMAKE_OSX_SYSROOT "${_llvm_macos_sdk_path}" CACHE PATH
       "SDK for the native macOS LLVM build" FORCE)
+  # CMP0126 NEW leaves ordinary variables in place when a cache entry is
+  # updated. Synchronize the live value rather than leaving an SDK alias
+  # or symbolic selector to shadow the canonical cache value.
+  set(CMAKE_OSX_SYSROOT "${_llvm_macos_sdk_path}")
   set(ENV{SDKROOT} "${_llvm_macos_sdk_path}")
   set(LLVM_MACOS_HOST_RESOLVED_SDK "${_llvm_macos_sdk_path}"
       CACHE INTERNAL "SDK pinned before LLVM compiler detection" FORCE)
@@ -193,13 +200,22 @@ project(LLVM
   LANGUAGES C CXX ASM)
 
 # Confirm that CMake's compiler initialization retained the SDK selected
-# before project(). The compiler, Apple framework lookup and child toolchains
-# must all see the identical canonical path.
-if(LLVM_MACOS_HOST_SDK_RESOLVE AND
-   NOT CMAKE_OSX_SYSROOT STREQUAL LLVM_MACOS_HOST_RESOLVED_SDK)
-  message(FATAL_ERROR
-    "CMake changed LLVM's selected native macOS SDK after compiler setup: "
-    "requested=${LLVM_MACOS_HOST_RESOLVED_SDK}, effective=${CMAKE_OSX_SYSROOT}")
+# before project(). Accept a different spelling of the same physical SDK,
+# but never a different directory or a different Apple platform.
+if(LLVM_MACOS_HOST_SDK_RESOLVE)
+  set(_llvm_macos_effective_sdk "")
+  if(IS_ABSOLUTE "${CMAKE_OSX_SYSROOT}" AND IS_DIRECTORY "${CMAKE_OSX_SYSROOT}")
+    file(REAL_PATH "${CMAKE_OSX_SYSROOT}" _llvm_macos_effective_sdk)
+  endif()
+  if(NOT _llvm_macos_effective_sdk STREQUAL LLVM_MACOS_HOST_RESOLVED_SDK)
+    message(FATAL_ERROR
+      "CMake changed LLVM's selected native macOS SDK after compiler setup: "
+      "requested=${LLVM_MACOS_HOST_RESOLVED_SDK}, effective=${CMAKE_OSX_SYSROOT}")
+  endif()
+  set(CMAKE_OSX_SYSROOT "${_llvm_macos_effective_sdk}" CACHE PATH
+      "SDK for the native macOS LLVM build" FORCE)
+  set(CMAKE_OSX_SYSROOT "${_llvm_macos_effective_sdk}")
+  unset(_llvm_macos_effective_sdk)
 endif()
 
 # Make a changed SDK header fingerprint part of the compile command, so

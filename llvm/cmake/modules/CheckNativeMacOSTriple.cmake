@@ -5,12 +5,14 @@
 # version. Bootstrap compilers may still report Darwin kernel triples.
 # Keep this independent of SDK discovery for non-Apple CMake tests.
 function(llvm_check_native_macos_default_triple target_triple deployment_target)
-  # CMake's regex language does not support {1,2} repetition quantifiers.
-  # Write both mandatory and optional dot-version components explicitly.
+  # TripleName.def recognizes macos as an alias for macosx. A major-only
+  # version is also equivalent to its .0 spelling in LLVM and CMake.
+  # Restrict this to the native macOS architectures and Apple vendor:
+  # an unversioned triple or another platform is still invalid.
   if(NOT "${target_triple}" MATCHES
-     "^(aarch64|arm64e?|x86_64)-apple-macosx([0-9]+(\\.[0-9]+)(\\.[0-9]+)?)$")
+     "^(aarch64|arm64e?|x86_64)-apple-macosx?([0-9]+(\\.[0-9]+)?(\\.[0-9]+)?)$")
     message(FATAL_ERROR
-      "Native macOS LLVM default target must be versioned -apple-macosx, "
+      "Native macOS LLVM default target must be versioned -apple-macosx or -apple-macos, "
       "not Darwin, iOS, iPadOS, Catalyst or simulator: ${target_triple}")
   endif()
   set(target_version "${CMAKE_MATCH_2}")
