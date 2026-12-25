@@ -880,6 +880,11 @@ static bool compileBitcodeFiles() {
       if (!file->lazy)
         lto->add(*bitcodeFile);
 
+  // An ABI rejection must not publish partial LTO IR, index or cache
+  // artifacts from the remaining accepted inputs.
+  if (errorCount())
+    return false;
+
   std::vector<ObjFile *> compiled = lto->compile();
   inputFiles.insert_range(compiled);
 

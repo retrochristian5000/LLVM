@@ -10,6 +10,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "LTOABIUtils.h"
 #include "llvm/LTO/LTO.h"
 #include "llvm/ADT/ArrayRef.h"
 #include "llvm/ADT/ScopeExit.h"
@@ -874,15 +875,8 @@ Error LTO::add(std::unique_ptr<InputFile> InputPtr,
         "cannot mix native Windows ARM64 and ARM64EC bitcode in one LTO link",
         inconvertibleErrorCode());
 
-  // Darwin arm64e uses authenticated pointers. The arm64e.x1 subtype has
-  // distinct ABI metadata and cannot be silently treated as plain arm64.
-  // Check the subtype identity, not only the isArm64e() boolean.
-  if (ExistingTriple.getArch() == Triple::aarch64 &&
-      InputTriple.getArch() == Triple::aarch64 &&
-      ExistingTriple.isOSDarwin() && InputTriple.isOSDarwin() &&
-      ExistingTriple.getSubArch() != InputTriple.getSubArch() &&
-      (ExistingTriple.isArm64e() || ExistingTriple.isArm64e_x1() ||
-       InputTriple.isArm64e() || InputTriple.isArm64e_x1()))
+  // Reject ABI mixing before any symbol resolution or ThinLTO import.
+  if (hasIncompatibleArm64MachOABI(ExistingTriple, InputTriple))
     return make_error<StringError>(
         "cannot mix Darwin arm64 and arm64e bitcode in one LTO link",
         inconvertibleErrorCode());
@@ -1977,14 +1971,15 @@ ThinBackend lto::createInProcessThinBackend(ThreadPoolStrategy Parallelism,
 }
 
 StringLiteral lto::getThinLTODefaultCPU(const Triple &TheTriple) {
+  if (TheTriple.isArm64e() &&
+      (TheTriple.isOSDarwin() || TheTriple.isAppleMachO()))
+    return "apple-a12";
   if (!TheTriple.isOSDarwin())
     return "";
   if (TheTriple.getArch() == Triple::x86_64)
     return "core2";
   if (TheTriple.getArch() == Triple::x86)
     return "yonah";
-  if (TheTriple.isArm64e())
-    return "apple-a12";
   if (TheTriple.getArch() == Triple::aarch64 ||
       TheTriple.getArch() == Triple::aarch64_32)
     return "cyclone";

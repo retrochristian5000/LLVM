@@ -18,6 +18,13 @@ on:
       - 'clang/test/CodeGen/arm64e-thread-abi.c'
       - 'lld/MachO/Arch/ARM64.cpp'
       - 'lld/MachO/Driver.cpp'
+      - 'lld/MachO/LTO.cpp'
+      - 'llvm/lib/LTO/LTO.cpp'
+      - 'llvm/lib/LTO/LTOABIUtils.h'
+      - 'llvm/lib/LTO/LTOCodeGenerator.cpp'
+      - 'llvm/lib/LTO/ThinLTOCodeGenerator.cpp'
+      - 'lld/test/MachO/lto-arm64-macho-triple-abi.ll'
+      - 'llvm/test/ThinLTO/AArch64/darwin-arm64e-abi-mix.ll'
       - 'lld/MachO/InputFiles.cpp'
       - 'lld/MachO/ICF.cpp'
       - 'lld/test/MachO/arm64e-cpu-subtype.s'
@@ -57,7 +64,12 @@ jobs:
             -DLLVM_ENABLE_ASSERTIONS=ON \
             -DLLVM_INCLUDE_TESTS=ON
       - name: Build focused tools
-        run: ninja -C build-arm64e-subtype clang lld llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-as llvm-nm llvm-lipo yaml2obj split-file FileCheck count not llvm-config TargetParserTests
+        run: ninja -C build-arm64e-subtype clang lld llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-as llvm-nm llvm-lipo yaml2obj split-file FileCheck count not llvm-config TargetParserTests opt llvm-lto llvm-lto2
+      - name: Check Mach-O bitcode ABI admission
+        run: |
+          build-arm64e-subtype/bin/llvm-lit -v \
+            lld/test/MachO/lto-arm64-macho-triple-abi.ll \
+            llvm/test/ThinLTO/AArch64/darwin-arm64e-abi-mix.ll
       - name: Exercise A18 Pro explicit ISA restrictions
         run: |
           test_bin=$(find build-arm64e-subtype -type f -name TargetParserTests -perm -u+x -print -quit)

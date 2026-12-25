@@ -137,20 +137,38 @@ BitcodeCompiler::BitcodeCompiler() {
 void BitcodeCompiler::add(BitcodeFile &f) {
   lto::InputFile &obj = *f.obj;
 
-  // A native arm64 dylib is a valid arm64e dependency, but an arm64 bitcode
-  // module is not: its IR lacks arm64e pointer-authentication semantics.
-  // Check before ThinLTO imports symbols or replaces the prevailing symbol.
+  // Only admitted Mach-O ABI bitcode may reach the optimizer. Ordinary
+  // arm64 dylib imports remain valid for an arm64e output, but unlike dylibs
+  // bitcode is compiled into that output and must agree with its ABI.
   const Triple bitcodeTriple(obj.getTargetTriple());
-  if (config->arch() == AK_arm64e && !bitcodeTriple.isArm64e()) {
-    error(toString(&f) +
-          ": arm64e output requires arm64e bitcode (found " +
-          obj.getTargetTriple().str() + ")");
-    return;
-  }
-  if (config->arch() == AK_arm64 && bitcodeTriple.isArm64e()) {
-    error(toString(&f) +
-          ": arm64e bitcode is incompatible with an arm64 output");
-    return;
+  const auto arch = config->arch();
+  if (arch == AK_arm64 || arch == AK_arm64e) {
+    if (bitcodeTriple.getArch() != Triple::aarch64 ||
+        !bitcodeTriple.isOSBinFormatMachO() ||
+        bitcodeTriple.isWindowsArm64EC()) {
+      error(toString(&f) + ": ARM64 Mach-O output requires AArch64 Mach-O "
+                          "bitcode (found " + obj.getTargetTriple().str() + ")");
+      return;
+    }
+    // X1 is metadata-only today; it must not reach LTO codegen, even for an
+    // ordinary arm64 output or an index-only link.
+    if (bitcodeTriple.isArm64e_x1()) {
+      error(toString(&f) +
+            ": arm64e.x1 bitcode requires unsupported PAuth_LR output");
+      return;
+    }
+    if (arch == AK_arm64e &&
+        (!bitcodeTriple.isArm64e() ||
+         (!bitcodeTriple.isOSDarwin() && !bitcodeTriple.isAppleMachO()))) {
+      error(toString(&f) + ": arm64e output requires arm64e bitcode "
+            "(found " + obj.getTargetTriple().str() + ")");
+      return;
+    }
+    if (arch == AK_arm64 && bitcodeTriple.isArm64e()) {
+      error(toString(&f) +
+            ": arm64e bitcode is incompatible with an arm64 output");
+      return;
+    }
   }
 
   if (config->thinLTOEmitIndexFiles)

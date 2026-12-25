@@ -11,6 +11,7 @@
 //
 //===----------------------------------------------------------------------===//
 
+#include "LTOABIUtils.h"
 #include "llvm/LTO/legacy/LTOCodeGenerator.h"
 
 #include "llvm/ADT/Statistic.h"
@@ -143,6 +144,13 @@ void LTOCodeGenerator::setAsmUndefinedRefs(LTOModule *Mod) {
 bool LTOCodeGenerator::addModule(LTOModule *Mod) {
   assert(&Mod->getModule().getContext() == &Context &&
          "Expected module in same context");
+
+  if (lto::hasIncompatibleArm64MachOABI(
+          Triple(MergedModule->getTargetTriple()),
+          Triple(Mod->getModule().getTargetTriple()))) {
+    emitError("cannot mix Darwin arm64 and arm64e bitcode in one LTO link");
+    return false;
+  }
 
   bool ret = TheLinker->linkInModule(Mod->takeModule());
   setAsmUndefinedRefs(Mod);
