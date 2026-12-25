@@ -38,6 +38,11 @@ on:
       - 'lld/test/MachO/fat-arm64-v8-dylib.s'
       - 'llvm/lib/Object/Archive.cpp'
       - 'llvm/lib/Object/MachOObjectFile.cpp'
+      - 'llvm/lib/Object/MachOUniversalWriter.cpp'
+      - 'llvm/lib/BinaryFormat/MachO.cpp'
+      - 'llvm/include/llvm/BinaryFormat/MachO.h'
+      - 'llvm/tools/llvm-libtool-darwin/llvm-libtool-darwin.cpp'
+      - 'llvm/test/tools/llvm-libtool-darwin/arm64e-native-bitcode.test'
       - 'llvm/tools/llvm-nm/llvm-nm.cpp'
       - 'llvm/test/tools/llvm-ar/lto-kind-from-triple.test'
       - 'llvm/test/tools/llvm-nm/AArch64/macho-arm64e-arch.test'
@@ -66,7 +71,7 @@ jobs:
             -DLLVM_ENABLE_ASSERTIONS=ON \
             -DLLVM_INCLUDE_TESTS=ON
       - name: Build focused tools
-        run: ninja -C build-arm64e-subtype clang lld llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-as llvm-nm llvm-lipo yaml2obj split-file FileCheck count not llvm-config TargetParserTests opt llvm-lto llvm-lto2 llvm-dis
+        run: ninja -C build-arm64e-subtype clang lld llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-as llvm-nm llvm-lipo llvm-libtool-darwin yaml2obj split-file FileCheck count not llvm-config TargetParserTests opt llvm-lto llvm-lto2 llvm-dis
       - name: Check Mach-O bitcode ABI admission
         run: |
           build-arm64e-subtype/bin/llvm-lit -v \
@@ -82,6 +87,8 @@ jobs:
           build-arm64e-subtype/bin/llvm-lit -v \
             clang/test/Driver/aarch64-a18-pro-arm64e.c \
             clang/test/Driver/aarch64-a18-pro-arm64e-wfxt.s
+      - name: Check ARM64e mixed native and LTO archive construction
+        run: build-arm64e-subtype/bin/llvm-lit -v llvm/test/tools/llvm-libtool-darwin/arm64e-native-bitcode.test llvm/test/tools/llvm-lipo/arm64e-fat-archive.test
       - name: Run ARM64e ABI regressions
         run: |
           build-arm64e-subtype/bin/llvm-lit -sv \

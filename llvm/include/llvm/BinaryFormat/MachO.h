@@ -1797,6 +1797,10 @@ enum CPUSubTypeRISCV {
 
 LLVM_ABI Expected<uint32_t> getCPUType(const Triple &T);
 LLVM_ABI Expected<uint32_t> getCPUSubType(const Triple &T);
+/// The subtype an object produced from this triple will actually carry.
+/// Unlike getCPUSubType(), this includes the supported arm64e PAuth ABI
+/// version, matching the Mach-O object writer.
+LLVM_ABI Expected<uint32_t> getCPUSubTypeForObject(const Triple &T);
 LLVM_ABI Expected<uint32_t> getCPUSubType(const Triple &T,
                                           unsigned PtrAuthABIVersion,
                                           bool PtrAuthKernelABIVersion);

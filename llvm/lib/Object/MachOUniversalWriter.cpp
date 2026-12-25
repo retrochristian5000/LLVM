@@ -103,7 +103,8 @@ Slice::Slice(const MachOObjectFile &O) : Slice(O, calculateAlignment(O)) {}
 using MachoCPUTy = std::pair<uint32_t, uint32_t>;
 
 static Expected<MachoCPUTy> getMachoCPUFromTriple(Triple TT) {
-  auto CPU = std::make_pair(MachO::getCPUType(TT), MachO::getCPUSubType(TT));
+  auto CPU = std::make_pair(MachO::getCPUType(TT),
+                            MachO::getCPUSubTypeForObject(TT));
   if (!CPU.first) {
     return CPU.first.takeError();
   }

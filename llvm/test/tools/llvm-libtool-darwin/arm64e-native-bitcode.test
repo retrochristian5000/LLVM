@@ -1,0 +1,51 @@
+# REQUIRES: aarch64-registered-target
+# RUN: split-file %s %t
+# RUN: llvm-mc -triple arm64e-apple-macosx15.0 -filetype=obj %t/auth.s -o %t/auth.o
+# RUN: llvm-mc -triple arm64-apple-macosx15.0 -filetype=obj %t/plain.s -o %t/plain.o
+# RUN: llvm-as %t/auth.ll -o %t/auth.bc
+# RUN: llvm-as %t/plain.ll -o %t/plain.bc
+#
+# A native arm64e object and LLVM bitcode for the same ABI must form a
+# single archive, including when -arch_only names the base architecture.
+# RUN: llvm-libtool-darwin -static -arch_only arm64e -o %t/auth.a %t/auth.o %t/auth.bc %t/plain.o
+# RUN: llvm-ar t %t/auth.a | FileCheck %s --check-prefix=AUTH-MEMBERS --match-full-lines
+# AUTH-MEMBERS: auth.o
+# AUTH-MEMBERS-NEXT: auth.bc
+# AUTH-MEMBERS-NOT: plain.o
+#
+# Native/IR mixed archives also participate in fat files and can be thinned
+# without changing the original member contents or symbol index.
+# RUN: llvm-ar crs %t/plain.a %t/plain.o
+# RUN: llvm-lipo -create %t/auth.a %t/plain.a -output %t/fat.a
+# RUN: llvm-lipo %t/fat.a -verify_arch arm64 arm64e
+# RUN: llvm-lipo %t/fat.a -thin arm64e -output %t/thin.a
+# RUN: cmp %t/auth.a %t/thin.a
+# RUN: llvm-libtool-darwin -static -o %t/libtool-fat.a %t/auth.o %t/auth.bc %t/plain.o
+# RUN: llvm-lipo %t/libtool-fat.a -thin arm64e -output %t/libtool-thin.a
+# RUN: llvm-ar t %t/libtool-thin.a | FileCheck %s --check-prefix=AUTH-MEMBERS --match-full-lines
+#
+# IR-only fat slices must carry the exact subtype that codegen will emit.
+# RUN: llvm-lipo -create %t/plain.bc %t/auth.bc -output %t/ir-fat
+# RUN: %python -c "import struct,sys; b=open(sys.argv[1],'rb').read(); assert struct.unpack_from('>II',b)==(0xcafebabe,2); assert {struct.unpack_from('>II',b,8+i*20) for i in range(2)}=={(0x0100000c,0),(0x0100000c,0x80000002)}" %t/ir-fat
+#
+# Do not erase or merge incompatible PAuth ABI versions while grouping.
+# RUN: %python -c "import struct,sys; b=bytearray(open(sys.argv[1],'rb').read()); struct.pack_into('<I',b,8,0x81000002); open(sys.argv[2],'wb').write(b)" %t/auth.o %t/other-abi.o
+# RUN: not llvm-libtool-darwin -static -arch_only arm64e -o %t/bad.a %t/auth.o %t/other-abi.o 2>&1 | FileCheck %s --check-prefix=BAD
+# BAD: cannot combine different arm64e pointer-authentication ABI versions
+#
+#--- auth.s
+.globl _native_auth
+_native_auth:
+  ret
+#--- plain.s
+.globl _native_plain
+_native_plain:
+  ret
+#--- auth.ll
+target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128-Fn32"
+target triple = "arm64e-apple-macosx15.0.0"
+define void @bitcode_auth() { ret void }
+#--- plain.ll
+target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128-Fn32"
+target triple = "arm64-apple-macosx15.0.0"
+define void @bitcode_plain() { ret void }

@@ -144,3 +144,13 @@ Expected<uint32_t> MachO::getCPUSubType(const Triple &T,
   return CPU_SUBTYPE_ARM64E_WITH_PTRAUTH_VERSION(PtrAuthABIVersion,
                                                  PtrAuthKernelABIVersion);
 }
+
+
+Expected<uint32_t> MachO::getCPUSubTypeForObject(const Triple &T) {
+  // Match MachObjectWriter::writeHeader: LLVM emits versioned user ABI 0
+  // for arm64e. Other CPU subtypes retain the usual triple mapping.
+  if (T.isArm64e())
+    return MachO::getCPUSubType(T, /*PtrAuthABIVersion=*/0,
+                               /*PtrAuthKernelABIVersion=*/false);
+  return MachO::getCPUSubType(T);
+}

@@ -267,15 +267,30 @@ public:
       if (Error E = AddMember(*this, FileName)())
         return std::move(E);
 
-    std::string Arch = ArchType.value_or("");
-    if (!Arch.empty()) {
-      uint64_t ArchCPUID = getCPUID(C.ArchCPUType, C.ArchCPUSubtype);
-      if (Data.MembersPerArchitecture.find(ArchCPUID) ==
-          Data.MembersPerArchitecture.end())
-        return createStringError(std::errc::invalid_argument,
-                                 "no library created (no object files in input "
-                                 "files matching -arch_only %s)",
-                                 Arch.c_str());
+    // acceptFileArch already filtered every input. ARM64e archives carry
+    // a full versioned subtype whereas -arch_only names the base subtype.
+    if (ArchType && Data.MembersPerArchitecture.empty())
+      return createStringError(std::errc::invalid_argument,
+                               "no library created (no object files in input "
+                               "files matching -arch_only %s)",
+                               ArchType->c_str());
+
+    // Preserve exact PAuth subtype information, but do not produce
+    // ambiguous ARM64e slices or merge different ABI versions into one
+    // archive. The same architecture name cannot select both safely.
+    std::optional<uint32_t> Arm64eSubtype;
+    for (const auto &Entry : Data.MembersPerArchitecture) {
+      uint32_t CPUType = Entry.first >> 32;
+      uint32_t CPUSubtype = static_cast<uint32_t>(Entry.first);
+      if (CPUType != MachO::CPU_TYPE_ARM64 ||
+          (CPUSubtype & ~MachO::CPU_SUBTYPE_MASK) !=
+              MachO::CPU_SUBTYPE_ARM64E)
+        continue;
+      if (Arm64eSubtype && *Arm64eSubtype != CPUSubtype)
+        return createStringError(
+            std::errc::invalid_argument,
+            "cannot combine different arm64e pointer-authentication ABI versions");
+      Arm64eSubtype = CPUSubtype;
     }
     return std::move(Data);
   }
@@ -330,6 +345,9 @@ private:
         return Builder.C.ArchCPUSubtype == FileCPUSubtype;
 
       case MachO::CPU_TYPE_ARM64:
+        if (Builder.C.ArchCPUSubtype == MachO::CPU_SUBTYPE_ARM64E)
+          return (FileCPUSubtype & ~MachO::CPU_SUBTYPE_MASK) ==
+                 MachO::CPU_SUBTYPE_ARM64E;
         if (Builder.C.ArchCPUSubtype == MachO::CPU_SUBTYPE_ARM64_ALL)
           return FileCPUSubtype == MachO::CPU_SUBTYPE_ARM64_ALL ||
                  FileCPUSubtype == MachO::CPU_SUBTYPE_ARM64_V8;
@@ -360,6 +378,14 @@ private:
       uint32_t FileCPUType, FileCPUSubtype;
       std::tie(FileCPUType, FileCPUSubtype) = MachO::getCPUTypeFromArchitecture(
           MachO::getArchitectureFromName(O->getArchTriple().getArchName()));
+      // The architecture name deliberately drops capability bits. For
+      // ARM64e retain the actual ABI version when grouping native members.
+      if (O->getHeader().cputype == MachO::CPU_TYPE_ARM64 &&
+          (O->getHeader().cpusubtype & ~MachO::CPU_SUBTYPE_MASK) ==
+              MachO::CPU_SUBTYPE_ARM64E) {
+        FileCPUType = O->getHeader().cputype;
+        FileCPUSubtype = O->getHeader().cpusubtype;
+      }
 
       // If -arch_only is specified then skip this file if it doesn't match
       // the architecture specified.
@@ -400,7 +426,8 @@ private:
       if (!FileCPUTypeOrErr)
         return FileCPUTypeOrErr.takeError();
 
-      Expected<uint32_t> FileCPUSubTypeOrErr = MachO::getCPUSubType(TT);
+      Expected<uint32_t> FileCPUSubTypeOrErr =
+          MachO::getCPUSubTypeForObject(TT);
       if (!FileCPUSubTypeOrErr)
         return FileCPUSubTypeOrErr.takeError();
 
