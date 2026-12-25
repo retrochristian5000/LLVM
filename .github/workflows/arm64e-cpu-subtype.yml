@@ -6,6 +6,9 @@ on:
       - 'clang/lib/Driver/Driver.cpp'
       - 'clang/lib/Driver/ToolChains/Arch/AArch64.cpp'
       - 'llvm/lib/TargetParser/Host.cpp'
+      - 'llvm/lib/TargetParser/AArch64TargetParser.cpp'
+      - 'clang/test/Driver/aarch64-a18-pro-arm64e.c'
+      - 'clang/test/Driver/aarch64-a18-pro-arm64e-wfxt.s'
       - 'llvm/unittests/TargetParser/Host.cpp'
       - 'clang/test/Driver/aarch64-march.c'
       - 'clang/test/Driver/aarch64-march-native-darwin.c'
@@ -54,7 +57,15 @@ jobs:
             -DLLVM_ENABLE_ASSERTIONS=ON \
             -DLLVM_INCLUDE_TESTS=ON
       - name: Build focused tools
-        run: ninja -C build-arm64e-subtype clang lld llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-as llvm-nm llvm-lipo yaml2obj split-file FileCheck count not llvm-config
+        run: ninja -C build-arm64e-subtype clang lld llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-as llvm-nm llvm-lipo yaml2obj split-file FileCheck count not llvm-config TargetParserTests
+      - name: Exercise A18 Pro explicit ISA restrictions
+        run: |
+          test_bin=$(find build-arm64e-subtype -type f -name TargetParserTests -perm -u+x -print -quit)
+          test -n "$test_bin"
+          "$test_bin" --gtest_filter=getDarwinHostCPUFeatures.A18ProExplicitNegativeModifierWins
+          build-arm64e-subtype/bin/llvm-lit -v \
+            clang/test/Driver/aarch64-a18-pro-arm64e.c \
+            clang/test/Driver/aarch64-a18-pro-arm64e-wfxt.s
       - name: Run ARM64e ABI regressions
         run: |
           build-arm64e-subtype/bin/llvm-lit -sv \

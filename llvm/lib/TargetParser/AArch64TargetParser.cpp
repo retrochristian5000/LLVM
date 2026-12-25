@@ -402,10 +402,16 @@ bool AArch64::ExtensionSet::parseModifier(StringRef Modifier,
   StringRef ArchExt = Modifier.drop_front(NChars);
 
   if (auto AE = parseArchExtension(ArchExt)) {
-    if (IsNegated)
+    if (IsNegated) {
+      // A CPU's explicit extension list may omit a feature implied by its
+      // backend architecture (e.g. WFxT or BTI for Apple A18 Pro's v9.2-A).
+      // Preserve an explicit negative modifier even when disable() has
+      // no local Enabled bit to clear, just as for negative host reports.
+      Touched.set(AE->ID);
       disable(AE->ID);
-    else
+    } else {
       enable(AE->ID);
+    }
     return true;
   }
   return false;

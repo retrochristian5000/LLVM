@@ -774,6 +774,48 @@ TEST(getDarwinHostCPUFeatures, A18ProEmitsAbsentArchitectureImpliedFeature) {
   EXPECT_FALSE(llvm::is_contained(Flags, "-lse2"));
 }
 
+TEST(getDarwinHostCPUFeatures, A18ProExplicitNegativeModifierWins) {
+  const auto CPU = AArch64::parseCpu("apple-a18-pro");
+  ASSERT_TRUE(CPU);
+
+  // Both are implied by the backend architecture but absent from the
+  // explicit A18 Pro CPU defaults. A user asking for a restricted ISA must
+  // still get a negative target-feature instead of the inherited opcode.
+  for (StringRef Name : {"wfxt", "bti"}) {
+    const auto Feature =
+        AArch64::targetFeatureToExtension(("+" + Name).str());
+    ASSERT_TRUE(Feature);
+    for (bool Dash : {false, true}) {
+      AArch64::ExtensionSet Extensions;
+      Extensions.addCPUDefaults(*CPU);
+      ASSERT_FALSE(Extensions.Enabled.test(Feature->ID));
+      std::string Negated = ((Dash ? "no-" : "no") + Name).str();
+
+      ASSERT_TRUE(Extensions.parseModifier(Negated, Dash));
+      std::vector<StringRef> Flags;
+      Extensions.toLLVMFeatureList(Flags);
+      EXPECT_TRUE(llvm::is_contained(Flags, ("-" + Name).str()));
+      EXPECT_TRUE(llvm::is_contained(Flags, "+pauth"));
+      EXPECT_TRUE(llvm::is_contained(Flags, "+neon"));
+      EXPECT_TRUE(llvm::is_contained(Flags, "+sme2"));
+
+      // Last explicit modifier wins, without changing unrelated ABI features.
+      ASSERT_TRUE(Extensions.parseModifier(Name));
+      Flags.clear();
+      Extensions.toLLVMFeatureList(Flags);
+      EXPECT_TRUE(llvm::is_contained(Flags, ("+" + Name).str()));
+      EXPECT_FALSE(llvm::is_contained(Flags, ("-" + Name).str()));
+
+      ASSERT_TRUE(Extensions.parseModifier(Negated, Dash));
+      Flags.clear();
+      Extensions.toLLVMFeatureList(Flags);
+      EXPECT_TRUE(llvm::is_contained(Flags, ("-" + Name).str()));
+      EXPECT_FALSE(llvm::is_contained(Flags, ("+" + Name).str()));
+      EXPECT_TRUE(llvm::is_contained(Flags, "+pauth"));
+    }
+  }
+}
+
 TEST(getDarwinHostCPUFeatures, A18ProOptionalSMEArithmetic) {
   const auto CPU = AArch64::parseCpu("apple-a18-pro");
   const auto SME = AArch64::targetFeatureToExtension("+sme");
