@@ -22,7 +22,11 @@ using namespace llvm::opt;
 /// \returns true if the given triple can determine the default CPU type even
 /// if -arch is not specified.
 static bool isCPUDeterminedByTriple(const llvm::Triple &Triple) {
-  return Triple.isOSDarwin();
+  // Bare-metal Apple Mach-O has no Darwin OS component, but arm64e
+  // still needs the Apple pointer-authentication ISA floor. Use the same
+  // CPU default here as getAArch64TargetCPUByTriple(), not generic v8-A.
+  return Triple.isOSDarwin() ||
+         (Triple.isArm64e() && Triple.isAppleMachO());
 }
 
 /// \return the target CPU LLVM name based on the target triple.
@@ -363,7 +367,9 @@ void aarch64::getAArch64TargetFeatures(const Driver &D,
                      Args.getLastArg(options::OPT_mcpu_EQ)) {
         Diag << MCPU->getSpelling() << MCPU->getValue();
       } else {
-        llvm_unreachable("default arm64e target must satisfy the ABI");
+        // A malformed or unsupported default must be a driver error, not
+        // an assertion failure while constructing cc1 arguments.
+        Diag << "-target" << Triple.str();
       }
       success = false;
     }

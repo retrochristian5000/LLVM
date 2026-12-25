@@ -38,14 +38,14 @@ _foo:
 ## relocation checks alone cannot catch the PAuth_LR ABI mismatch.
 # RUN: %python -c "import struct,sys; b=bytearray(open(sys.argv[1],'rb').read()); struct.pack_into('<I',b,8,0x8000000c); open(sys.argv[2],'wb').write(b)" %t.o %t-x1.o
 # RUN: %python -c "import struct,sys; b=bytearray(open(sys.argv[1],'rb').read()); struct.pack_into('<I',b,8,0x00000003); open(sys.argv[2],'wb').write(b)" %t.o %t-plain-x1.o
-# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t-v1.o -o %t-v1.dylib 2>&1 | FileCheck %s --check-prefix=UNSUPPORTED
-# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t-kernel.o -o %t-kernel.dylib 2>&1 | FileCheck %s --check-prefix=UNSUPPORTED
-# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t-legacy.o -o %t-legacy.dylib 2>&1 | FileCheck %s --check-prefix=UNSUPPORTED
-# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t-arm64.o -o %t-arm64.dylib 2>&1 | FileCheck %s --check-prefix=UNSUPPORTED
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t-v1.o -o %t-v1.dylib 2>&1 | FileCheck %s --check-prefix=BAD-SUBTYPE
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t-kernel.o -o %t-kernel.dylib 2>&1 | FileCheck %s --check-prefix=BAD-SUBTYPE
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t-legacy.o -o %t-legacy.dylib 2>&1 | FileCheck %s --check-prefix=BAD-SUBTYPE
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t-arm64.o -o %t-arm64.dylib 2>&1 | FileCheck %s --check-prefix=BAD-SUBTYPE
 # RUN: not %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 -dylib %t.o -o %t-wrong-arch.dylib 2>&1 | FileCheck %s --check-prefix=WRONG-ARCH
 # RUN: not %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 -dylib %t-x1.o -o %t-wrong-x1.dylib 2>&1 | FileCheck %s --check-prefix=X1-ARCH
 # RUN: not %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 -dylib %t-plain-x1.o -o %t-wrong-plain-x1.dylib 2>&1 | FileCheck %s --check-prefix=PLAIN-X1-ARCH
-# UNSUPPORTED: unsupported arm64e pointer-authentication ABI
+# BAD-SUBTYPE: unsupported arm64e pointer-authentication ABI
 # WRONG-ARCH: arm64e object is incompatible with an arm64 output
 # X1-ARCH: arm64e.x1 object requires an arm64e.x1 output
 # PLAIN-X1-ARCH: arm64.x1 object requires an arm64.x1 output
@@ -54,7 +54,7 @@ _foo:
 ## Extracting that same member must still fail when it is required.
 # RUN: llvm-ar rcs %t-v1.a %t-v1.o
 # RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib %t.o %t-v1.a -o %t-unused.dylib
-# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib -u _foo %t-v1.a -o %t-used.dylib 2>&1 | FileCheck %s --check-prefix=UNSUPPORTED
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib -u _foo %t-v1.a -o %t-used.dylib 2>&1 | FileCheck %s --check-prefix=BAD-SUBTYPE
 
 ## Lazy archive indexing must accept unused X1 members, then reject them
 ## if symbol resolution extracts the member for an ordinary arm64 output.

@@ -27,7 +27,18 @@
 // NON-APPLE: error: the target architecture 'arm64e' is not supported by the target 'arm64e-
 // NON-APPLE-NOT: "-cc1"
 // RUN: %clang -target arm64e-apple-none-macho -c %s -### 2>&1 | FileCheck %s --check-prefix=APPLE-OK
+// APPLE-OK: "-cc1"{{.*}} "-triple" "arm64e-apple-none-macho"
+// APPLE-OK-SAME: "-target-cpu" "apple-a12"
+// APPLE-OK-SAME: "-target-feature" "+v8.3a"
+// APPLE-OK-SAME: "-target-feature" "+pauth"
 // APPLE-OK-NOT: error:
+// A deliberate newer CPU remains available for bare-metal Mach-O.
+// RUN: %clang -target arm64e-apple-none-macho -mcpu=apple-a18-pro -c %s -### 2>&1 | FileCheck %s --check-prefix=APPLE-PRO
+// APPLE-PRO: "-cc1"{{.*}} "-triple" "arm64e-apple-none-macho"
+// APPLE-PRO-SAME: "-target-cpu" "apple-a18-pro"
+// APPLE-PRO-SAME: "-target-feature" "+v9.2a"
+// APPLE-PRO-SAME: "-target-feature" "+pauth"
+// RUN: not %clang -target arm64e-apple-none-macho -mcpu=apple-a7 -c %s -### 2>&1 | FileCheck %s --check-prefix=BAD-CPU
 
 // An explicit unsupported Mach-O -arch name must also remain an error.
 // RUN: not %clang -target arm64-apple-macosx27.2 -arch arm64e.x1 -c %s -### 2>&1 | FileCheck %s --check-prefix=X1-ARCH
@@ -125,7 +136,7 @@
 // BAD-NOPAUTH: error: unsupported argument 'armv8.3-a+nopauth' to option '-march='
 // GOOD-ARCH: "-cc1"
 // GOOD-ARCH-NOT: error:
-// GOOD-A18: "-cc1"{{.*}} "-target-cpu" "apple-m4"
+// GOOD-A18: "-cc1"{{.*}} "-target-cpu" "apple-a18"
 // GOOD-A18-NOT: error:
 
 // arm64e must use the Darwin procedure-call ABI.  Mixing the arm64e ptrauth
