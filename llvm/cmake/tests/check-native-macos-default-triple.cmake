@@ -48,6 +48,9 @@ endforeach()
 # Reject iOS, Darwin-kernel, Catalyst and mismatched deployment versions in
 # either position. Exercise the same entry point as llvm/CMakeLists.txt.
 if(DEFINED CHECK_INVALID_HOST_DEFAULT_PAIR)
+  if(DEFINED CHECK_SELECTED_ARCH)
+    set(CMAKE_OSX_ARCHITECTURES "${CHECK_SELECTED_ARCH}")
+  endif()
   llvm_check_native_macos_toolchain_triples(
     "${CHECK_HOST_TRIPLE}" "${CHECK_DEFAULT_TRIPLE}"
     "${CHECK_DEPLOYMENT_TARGET}")
@@ -90,3 +93,32 @@ foreach(case IN ITEMS
   endif()
 endforeach()
 message(STATUS "Native macOS host/default platform/version contract: passed")
+
+# Both triples can name the right OS/version while silently losing arm64e.
+foreach(case IN ITEMS
+    "arm64e|arm64-apple-macosx26.0|arm64-apple-macosx26.0"
+    "arm64e|aarch64-apple-macosx26.0|arm64e-apple-macosx26.0"
+    "arm64e|arm64e-apple-macosx26.0|arm64-apple-macosx26.0"
+    "arm64|arm64e-apple-macosx26.0|arm64-apple-macosx26.0"
+    "x86_64|x86_64-apple-macosx26.0|arm64-apple-macosx26.0")
+  string(REPLACE "|" ";" parts "${case}")
+  list(GET parts 0 arch)
+  list(GET parts 1 host_triple)
+  list(GET parts 2 default_triple)
+  execute_process(COMMAND "${CMAKE_COMMAND}" "-DCHECK_INVALID_HOST_DEFAULT_PAIR=1"
+    "-DCHECK_SELECTED_ARCH=${arch}" "-DCHECK_HOST_TRIPLE=${host_triple}"
+    "-DCHECK_DEFAULT_TRIPLE=${default_triple}" "-DCHECK_DEPLOYMENT_TARGET=26.0"
+    -P "${CMAKE_CURRENT_LIST_FILE}" RESULT_VARIABLE exit_code
+    OUTPUT_QUIET ERROR_QUIET)
+  if(exit_code EQUAL 0)
+    message(FATAL_ERROR "Wrong native Mach-O ABI accepted: ${case}")
+  endif()
+endforeach()
+
+set(CMAKE_OSX_ARCHITECTURES arm64e)
+llvm_check_native_macos_toolchain_triples("arm64e-apple-macosx26.0"
+  "arm64e-apple-macosx26.0" "26.0")
+set(CMAKE_OSX_ARCHITECTURES arm64)
+llvm_check_native_macos_toolchain_triples("aarch64-apple-macosx26.0"
+  "arm64-apple-macosx26.0" "26.0")
+message(STATUS "Native macOS selected Mach-O ABI contract: passed")

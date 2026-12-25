@@ -554,22 +554,8 @@ if(CMAKE_HOST_APPLE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND
       "Native macOS LLVM host triple must describe macOS/Darwin, not "
       "another Apple platform: ${LLVM_HOST_TRIPLE}")
   endif()
-  if(CMAKE_OSX_ARCHITECTURES AND
-     NOT CMAKE_OSX_ARCHITECTURES MATCHES ";")
-    string(REGEX MATCH "^[^-]+" _llvm_macos_host_arch "${LLVM_HOST_TRIPLE}")
-    if(CMAKE_OSX_ARCHITECTURES STREQUAL "x86_64" AND
-       NOT _llvm_macos_host_arch STREQUAL "x86_64")
-      message(FATAL_ERROR
-        "LLVM_HOST_TRIPLE (${LLVM_HOST_TRIPLE}) is incompatible with "
-        "CMAKE_OSX_ARCHITECTURES=x86_64")
-    elseif(CMAKE_OSX_ARCHITECTURES MATCHES "^arm64e?$" AND
-           NOT _llvm_macos_host_arch MATCHES "^(aarch64|arm64e?)$")
-      message(FATAL_ERROR
-        "LLVM_HOST_TRIPLE (${LLVM_HOST_TRIPLE}) is incompatible with "
-        "CMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}")
-    endif()
-    unset(_llvm_macos_host_arch)
-  endif()
+  include(CheckNativeMacOSTriple)
+  llvm_check_native_macos_architecture("${LLVM_HOST_TRIPLE}")
 endif()
 
 # Determine the native architecture.

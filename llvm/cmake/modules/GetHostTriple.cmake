@@ -54,6 +54,20 @@ function( get_host_triple var )
         message(FATAL_ERROR "Failed to execute ${config_guess}")
       endif( NOT TT_RV EQUAL 0 )
       set( value ${TT_OUT} )
+      # config.guess describes the running machine, not the Mach-O ABI
+      # selected for the LLVM executables. For native single-slice Darwin
+      # builds, CMake's architecture is authoritative; preserve the OS
+      # version from config.guess without collapsing arm64e to arm64.
+      if(CMAKE_HOST_APPLE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND
+         NOT CMAKE_CROSSCOMPILING AND
+         CMAKE_OSX_ARCHITECTURES MATCHES "^(arm64|arm64e|x86_64)$" AND
+         value MATCHES "^[^-]+-(apple|unknown)-darwin[0-9.]*$")
+        set(native_arch "${CMAKE_OSX_ARCHITECTURES}")
+        if(native_arch STREQUAL "arm64")
+          set(native_arch "aarch64")
+        endif()
+        string(REGEX REPLACE "^[^-]+" "${native_arch}" value "${value}")
+      endif()
     endif()
   endif()
   set( ${var} ${value} PARENT_SCOPE )

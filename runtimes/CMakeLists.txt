@@ -233,7 +233,12 @@ find_package(Python3 REQUIRED COMPONENTS Interpreter)
 
 # Host triple is used by tests to check if they are running natively.
 include(GetHostTriple)
-get_host_triple(LLVM_HOST_TRIPLE)
+# An ExternalProject already passes the configured host triple. Do not
+# replace it with config.guess (which can report ordinary arm64 for an
+# arm64e compiler build). Standalone builds still infer their host.
+if(NOT LLVM_HOST_TRIPLE)
+  get_host_triple(LLVM_HOST_TRIPLE)
+endif()
 message(STATUS "LLVM host triple: ${LLVM_HOST_TRIPLE}")
 
 # TODO: We shouldn't be using LLVM_DEFAULT_TARGET_TRIPLE for runtimes since we
@@ -241,6 +246,15 @@ message(STATUS "LLVM host triple: ${LLVM_HOST_TRIPLE}")
 set(LLVM_DEFAULT_TARGET_TRIPLE "${LLVM_HOST_TRIPLE}" CACHE STRING
     "Default target for which the runtimes will be built.")
 message(STATUS "LLVM default target triple: ${LLVM_DEFAULT_TARGET_TRIPLE}")
+
+# The opted-in native macOS toolchain passes this same contract to its
+# runtime subproject. Cross-target runtime projects leave it disabled.
+if(LLVM_MACOS_EXPLICIT_DEFAULT_TRIPLE)
+  include(CheckNativeMacOSTriple)
+  llvm_check_native_macos_toolchain_triples(
+    "${LLVM_HOST_TRIPLE}" "${LLVM_DEFAULT_TARGET_TRIPLE}"
+    "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+endif()
 
 set(LLVM_TARGET_TRIPLE "${LLVM_DEFAULT_TARGET_TRIPLE}")
 
@@ -255,6 +269,9 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     OUTPUT_VARIABLE output
     OUTPUT_STRIP_TRAILING_WHITESPACE)
   if(result EQUAL 0)
+    if(LLVM_MACOS_EXPLICIT_DEFAULT_TRIPLE)
+      llvm_check_native_macos_architecture("${output}")
+    endif()
     set(LLVM_DEFAULT_TARGET_TRIPLE ${output})
   else()
     string(REPLACE ";" " " print_target_triple "${print_target_triple}")
