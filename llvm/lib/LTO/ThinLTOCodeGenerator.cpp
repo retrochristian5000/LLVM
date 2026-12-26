@@ -579,7 +579,7 @@ void ThinLTOCodeGenerator::addModule(StringRef Identifier, StringRef Data) {
   else if (TMBuilder.TheTriple != TheTriple) {
     // Check the pointer-authentication ABI even for bare-metal Mach-O.
     if (lto::hasIncompatibleArm64MachOABI(TMBuilder.TheTriple, TheTriple))
-      report_fatal_error(
+      reportFatalUsageError(
           "cannot mix Darwin arm64 and arm64e bitcode in one ThinLTO link");
     if (!TMBuilder.TheTriple.isCompatibleWith(TheTriple))
       report_fatal_error("ThinLTO modules with incompatible triples not "

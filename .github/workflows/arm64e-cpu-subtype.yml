@@ -71,6 +71,7 @@ jobs:
             -DLLVM_ENABLE_ASSERTIONS=ON \
             -DLLVM_INCLUDE_TESTS=ON
       - name: Build focused tools
+        id: focused_build
         run: ninja -C build-arm64e-subtype clang lld llvm-mc llvm-objdump llvm-readobj llvm-ar llvm-as llvm-nm llvm-lipo llvm-libtool-darwin yaml2obj split-file FileCheck count not llvm-config TargetParserTests opt llvm-lto llvm-lto2 llvm-dis
       - name: Check Mach-O bitcode ABI admission
         run: |
@@ -78,8 +79,10 @@ jobs:
             lld/test/MachO/lto-arm64-macho-triple-abi.ll \
             llvm/test/ThinLTO/AArch64/darwin-arm64e-abi-mix.ll
       - name: Check A18 Pro ThinLTO tuning and ISA compatibility
+        if: ${{ !cancelled() && steps.focused_build.outcome == 'success' }}
         run: build-arm64e-subtype/bin/llvm-lit -v llvm/test/ThinLTO/AArch64/apple-a18-pro-tune-inline.ll
       - name: Exercise A18 Pro explicit ISA restrictions
+        if: ${{ !cancelled() && steps.focused_build.outcome == 'success' }}
         run: |
           test_bin=$(find build-arm64e-subtype -type f -name TargetParserTests -perm -u+x -print -quit)
           test -n "$test_bin"
@@ -88,8 +91,10 @@ jobs:
             clang/test/Driver/aarch64-a18-pro-arm64e.c \
             clang/test/Driver/aarch64-a18-pro-arm64e-wfxt.s
       - name: Check ARM64e mixed native and LTO archive construction
+        if: ${{ !cancelled() && steps.focused_build.outcome == 'success' }}
         run: build-arm64e-subtype/bin/llvm-lit -v llvm/test/tools/llvm-libtool-darwin/arm64e-native-bitcode.test llvm/test/tools/llvm-lipo/arm64e-fat-archive.test
       - name: Run ARM64e ABI regressions
+        if: ${{ !cancelled() && steps.focused_build.outcome == 'success' }}
         run: |
           build-arm64e-subtype/bin/llvm-lit -sv \
             clang/test/Driver/arch-arm64e.c \
