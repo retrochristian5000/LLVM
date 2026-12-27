@@ -45,3 +45,24 @@
 
 // Do not infer Apple branding from the arm64e ABI: Mach-O architecture and
 // OS/vendor selection are independent of this effective-flag warning.
+
+
+// The implicit Darwin arm64e return policy has exactly the same conflict
+// with generic PAC-return options as an explicit -fptrauth-returns.
+// RUN: not %clang -target arm64e-apple-macosx13.0 -mbranch-protection=pac-ret+leaf -c %s -### 2>&1 | FileCheck %s --check-prefix=CONFLICT
+// RUN: not %clang -target arm64e-apple-macosx13.0 -msign-return-address=all -c %s -### 2>&1 | FileCheck %s --check-prefix=CONFLICT
+// RUN: not %clang -target arm64e-apple-macosx13.0 -fno-ptrauth-returns -fptrauth-returns -msign-return-address=all -c %s -### 2>&1 | FileCheck %s --check-prefix=CONFLICT
+// CONFLICT: error: the combination of '{{.*}}' and '-fptrauth-returns' is incompatible
+
+// Explicitly opting out of the default is still supported, with the
+// existing ABI warning; ordinary arm64 is unaffected.
+// RUN: %clang -target arm64e-apple-macosx13.0 -fptrauth-returns -fno-ptrauth-returns -msign-return-address=all -c %s -### 2>&1 | FileCheck %s --check-prefix=ALT --implicit-check-not='"-fptrauth-returns"'
+// ALT: warning: option '-fno-ptrauth-returns' changes the arm64e default for return addresses
+// ALT: "-msign-return-address=all" "-msign-return-address-key=a_key"
+// RUN: %clang -target arm64-apple-macosx13.0 -msign-return-address=all -c %s -### 2>&1 | FileCheck %s --check-prefix=PLAIN-PAC --implicit-check-not='arm64e-abi-override'
+// PLAIN-PAC: "-msign-return-address=all" "-msign-return-address-key=a_key"
+
+// BTI alone does not ask for a different return signing policy.
+// RUN: %clang -target arm64e-apple-macosx13.0 -mbranch-protection=bti -c %s -### 2>&1 | FileCheck %s --check-prefix=BTI --implicit-check-not='error:'
+// BTI-DAG: "-mbranch-target-enforce"
+// BTI-DAG: "-fptrauth-returns"

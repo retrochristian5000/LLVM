@@ -3,6 +3,10 @@
 // RUN: %clang -target arm64-apple-macos -S -emit-llvm \
 // RUN:   -Xclang -disable-llvm-passes %s -o - | FileCheck %s --check-prefix=ARM64
 
+// RUN: %clang -target arm64e-apple-macos13.0 -mcpu=apple-a18-pro -O2 -S %s -o - | FileCheck %s --check-prefix=AUTH-OPC
+// RUN: %clang -target arm64-apple-macos13.0 -mcpu=apple-a18-pro -O2 -S %s -o - | FileCheck %s --check-prefix=PLAIN-OPC
+// RUN: %clang -target arm64e-apple-macos13.0 -mcpu=apple-a18-pro -O0 -S %s -o - | FileCheck %s --check-prefix=AUTH-OPC
+
 // Exercise the driver defaults and C CodeGen together.  The standard arm64e
 // function-pointer ABI uses IA with discriminator zero.
 
@@ -130,3 +134,21 @@ void copy_uniform_signed(struct UniformSigned *dst,
   *dst = *src;
 }
 #endif
+
+
+// Exercise the actual AArch64 backend, not only the IR operand bundle.
+// A non-tail call must authenticate an IA-key, zero-discriminated function
+// pointer and restore the B-key-signed return address. The same CPU running
+// the plain arm64 ABI must generate the ordinary indirect branch instead.
+// AUTH-OPC-LABEL: _opcode_indirect:
+// AUTH-OPC: pacibsp
+// AUTH-OPC: blraaz x{{[0-9]+}}
+// AUTH-OPC: retab
+// PLAIN-OPC-LABEL: _opcode_indirect:
+// PLAIN-OPC-NOT: pacibsp
+// PLAIN-OPC: blr x{{[0-9]+}}
+// PLAIN-OPC-NOT: retab
+// PLAIN-OPC: ret{{[ \t]*$}}
+int opcode_indirect(int (*cb)(int), int x) {
+  return cb(x) + 1;
+}

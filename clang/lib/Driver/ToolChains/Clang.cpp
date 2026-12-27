@@ -1429,9 +1429,14 @@ static void CollectARMPACBTIOptions(const ToolChain &TC, const ArgList &Args,
 
   Arg *PtrauthReturnsArg = Args.getLastArg(options::OPT_fptrauth_returns,
                                            options::OPT_fno_ptrauth_returns);
+  // Darwin arm64e enables -fptrauth-returns in its target defaults unless
+  // explicitly disabled. Account for that effective setting here too;
+  // otherwise generic branch-protection options appear to be accepted but
+  // the backend gives the arm64e B-key/non-leaf return policy precedence.
   bool HasPtrauthReturns =
-      PtrauthReturnsArg &&
-      PtrauthReturnsArg->getOption().matches(options::OPT_fptrauth_returns);
+      PtrauthReturnsArg
+          ? PtrauthReturnsArg->getOption().matches(options::OPT_fptrauth_returns)
+          : Triple.isOSDarwin() && Triple.isArm64e();
   // GCS is currently untested with ptrauth-returns, but enabling this could be
   // allowed in future after testing with a suitable system.
   if (Scope != "none" || BranchProtectionPAuthLR || GuardedControlStack) {
