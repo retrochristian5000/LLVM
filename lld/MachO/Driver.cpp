@@ -1408,9 +1408,16 @@ static bool shouldEmitChainedFixups(const InputArgList &args) {
   // generate unauthenticated legacy stubs when fixups are disabled or when
   // -no_pie suppresses the chains altogether.
   if (config->arch() == AK_arm64e) {
-    if (!config->isPic) {
-      error("-no_pie is incompatible with arm64e: "
+    // -preload requests a different output model, not a normal PIE or dylib.
+    // Do not let the required arm64e path bypass the preload incompatibility
+    // below and silently produce an ordinary chained-fixup image instead.
+    if (args.hasArg(OPT_preload)) {
+      error("-preload is incompatible with arm64e: "
             "authenticated pointers require chained fixups");
+      return false;
+    }
+    if (!config->isPic) {
+      error("arm64e requires position-independent output with chained fixups");
       return false;
     }
     if (disabled && !requested) {

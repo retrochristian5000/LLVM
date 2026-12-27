@@ -24,6 +24,30 @@
 # RUN: llvm-objdump --macho --chained-fixups %t/client-arm64e.dylib | FileCheck %s --check-prefix=FIXUPS
 # RUN: llvm-objdump --macho --chained-fixups %t/client-arm64.dylib | FileCheck %s --check-prefix=FIXUPS
 
+## ABI-sensitive flag combinations must not suppress required authentication.
+## The preload output model cannot be emitted by the arm64e chained-fixup
+## writer, even with an explicit force-on flag. Neither flag order may bypass
+## that check. In contrast, forcing chains wins over disabling them.
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib \
+# RUN:   -preload %t/client.o %t/libfoo.dylib -o %t/preload.dylib 2>&1 | FileCheck %s --check-prefix=PRELOAD
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib \
+# RUN:   -preload -fixup_chains %t/client.o %t/libfoo.dylib -o %t/preload.dylib 2>&1 | FileCheck %s --check-prefix=PRELOAD
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib \
+# RUN:   -fixup_chains -preload %t/client.o %t/libfoo.dylib -o %t/preload.dylib 2>&1 | FileCheck %s --check-prefix=PRELOAD
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib \
+# RUN:   -no_fixup_chains %t/client.o %t/libfoo.dylib -o %t/nochains.dylib 2>&1 | FileCheck %s --check-prefix=DISABLED
+# RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib \
+# RUN:   -no_fixup_chains -fixup_chains %t/client.o %t/libfoo.dylib -o %t/force1.dylib
+# RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib \
+# RUN:   -fixup_chains -no_fixup_chains %t/client.o %t/libfoo.dylib -o %t/force2.dylib
+# RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 -dylib \
+# RUN:   -no_pie %t/client.o %t/libfoo.dylib -o %t/dylib-no-pie.dylib
+# RUN: llvm-objdump --macho --chained-fixups %t/force1.dylib | FileCheck %s --check-prefix=FIXUPS
+# RUN: llvm-objdump --macho --chained-fixups %t/force2.dylib | FileCheck %s --check-prefix=FIXUPS
+# RUN: llvm-objdump --macho --chained-fixups %t/dylib-no-pie.dylib | FileCheck %s --check-prefix=FIXUPS
+# PRELOAD: -preload is incompatible with arm64e: authenticated pointers require chained fixups
+# DISABLED: -no_fixup_chains is incompatible with arm64e: authenticated pointers require chained fixups
+
 # FIXUPS: pointer_format = 12 (DYLD_CHAINED_PTR_ARM64E_USERLAND24)
 # FIXUPS: _foo
 
