@@ -372,7 +372,9 @@ void AArch64MachObjectWriter::recordRelocation(
 
     // Now set up the Addend relocation.
     Type = MachO::ARM64_RELOC_ADDEND;
-    Index = Value;
+    // The addend is a signed 24-bit field. Keep the sign bits of a negative
+    // value out of the fields above it.
+    Index = Value & 0xffffff;
     RelSymbol = nullptr;
     IsPCRel = 0;
     Log2Size = 2;
