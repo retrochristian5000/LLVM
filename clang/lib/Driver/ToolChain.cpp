@@ -1288,36 +1288,49 @@ std::string ToolChain::GetLinkerPath(bool *LinkerIsLLD) const {
 
   // Get -fuse-ld= first to prevent -Wunused-command-line-argument. -fuse-ld= is
   // considered as the linker flavor, e.g. "bfd", "gold", or "lld".
-  const Arg* A = Args.getLastArg(options::OPT_fuse_ld_EQ);
+  const Arg *A = Args.getLastArg(options::OPT_fuse_ld_EQ);
   StringRef UseLinker = A ? A->getValue() : getDriver().getPreferredLinker();
 
+  // Recognize the canonical Mach-O LLD executable when a linker path is
+  // selected without an explicit flavor. Do not infer the flavor of arbitrary
+  // wrappers; those still need -fuse-ld=lld.
+  auto IsDarwinLLD = [&](StringRef Path) {
+    return Triple.isOSDarwin() &&
+           llvm::sys::path::filename(Path) == "ld64.lld";
+  };
+
   // --ld-path= takes precedence over -fuse-ld= and specifies the executable
-  // name. -B, COMPILER_PATH and PATH and consulted if the value does not
+  // name. -B, COMPILER_PATH and PATH are consulted if the value does not
   // contain a path component separator.
   // -fuse-ld=lld can be used with --ld-path= to inform clang that the binary
   // that --ld-path= points to is lld.
-  if (const Arg *A = Args.getLastArg(options::OPT_ld_path_EQ)) {
-    std::string Path(A->getValue());
+  if (const Arg *PathArg = Args.getLastArg(options::OPT_ld_path_EQ)) {
+    std::string Path(PathArg->getValue());
     if (!Path.empty()) {
       if (llvm::sys::path::parent_path(Path).empty())
-        Path = GetProgramPath(A->getValue());
+        Path = GetProgramPath(PathArg->getValue());
       if (llvm::sys::fs::can_execute(Path)) {
         if (LinkerIsLLD)
-          *LinkerIsLLD = UseLinker == "lld";
-        return std::string(Path);
+          *LinkerIsLLD = Triple.isOSDarwin() && !A
+                             ? IsDarwinLLD(Path)
+                             : UseLinker == "lld";
+        return Path;
       }
     }
-    getDriver().Diag(diag::err_drv_invalid_linker_name) << A->getAsString(Args);
+    getDriver().Diag(diag::err_drv_invalid_linker_name)
+        << PathArg->getAsString(Args);
     return GetProgramPath(getDefaultLinker());
   }
   // If we're passed -fuse-ld= with no argument, or with the argument ld,
   // then use whatever the default system linker is.
   if (UseLinker.empty() || UseLinker == "ld") {
     const char *DefaultLinker = getDefaultLinker();
-    if (llvm::sys::path::is_absolute(DefaultLinker))
-      return std::string(DefaultLinker);
-    else
-      return GetProgramPath(DefaultLinker);
+    std::string Path = llvm::sys::path::is_absolute(DefaultLinker)
+                           ? std::string(DefaultLinker)
+                           : GetProgramPath(DefaultLinker);
+    if (LinkerIsLLD)
+      *LinkerIsLLD = IsDarwinLLD(Path);
+    return Path;
   }
 
   // Extending -fuse-ld= to an absolute or relative path is unexpected. Checking
@@ -1330,8 +1343,11 @@ std::string ToolChain::GetLinkerPath(bool *LinkerIsLLD) const {
   if (llvm::sys::path::is_absolute(UseLinker)) {
     // If we're passed what looks like an absolute path, don't attempt to
     // second-guess that.
-    if (llvm::sys::fs::can_execute(UseLinker))
+    if (llvm::sys::fs::can_execute(UseLinker)) {
+      if (LinkerIsLLD)
+        *LinkerIsLLD = IsDarwinLLD(UseLinker);
       return std::string(UseLinker);
+    }
   } else {
     llvm::SmallString<8> LinkerName;
     if (Triple.isOSDarwin())

@@ -35,7 +35,8 @@
 # RUN: llvm-ar --format=darwin crs %t/mixed.a %t/arm64.o %t/arm64e.o
 # RUN: not llvm-lipo -create %t/mixed.a -output %t/rejected.a 2>&1 | FileCheck %s --check-prefix=MIXED
 #
-# ARCHS: {{^}}arm64 arm64e{{$}}
+# llvm-lipo may print a trailing space after the final architecture.
+# ARCHS: {{^}}arm64 arm64e{{[ \t]*$}}
 # PLAIN: {{^}}_whp_plain{{$}}
 # PLAIN-NOT: _whp_authenticated
 # AUTH: {{^}}_whp_authenticated{{$}}

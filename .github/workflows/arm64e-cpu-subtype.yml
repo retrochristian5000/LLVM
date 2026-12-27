@@ -4,6 +4,8 @@ on:
   push:
     paths:
       - 'clang/lib/Driver/Driver.cpp'
+      - 'clang/lib/Driver/ToolChain.cpp'
+      - 'clang/test/Driver/darwin-lld-threads.c'
       - 'clang/lib/Driver/ToolChains/Arch/AArch64.cpp'
       - 'llvm/lib/TargetParser/Host.cpp'
       - 'llvm/lib/TargetParser/AArch64TargetParser.cpp'
@@ -100,6 +102,7 @@ jobs:
         if: ${{ !cancelled() && steps.focused_build.outcome == 'success' }}
         run: |
           build-arm64e-subtype/bin/llvm-lit -sv \
+            clang/test/Driver/darwin-lld-threads.c \
             clang/test/Driver/arch-arm64e.c \
             clang/test/Driver/aarch64-march.c \
             clang/test/Driver/aarch64-march-native-darwin.c \
