@@ -262,8 +262,14 @@ bool AArch64TargetInfo::validateBranchProtection(StringRef Spec, StringRef,
   // allowed in future after testing with a suitable system.
   if (LO.PointerAuthReturns &&
       (PBP.Scope != "none" || PBP.BranchProtectionPAuthLR ||
-       PBP.GuardedControlStack))
+       PBP.GuardedControlStack)) {
+    // Darwin arm64e has an ABI-defined return authentication policy.
+    // Diagnose conflicting function-local requests as errors, just as the
+    // driver does for global options, rather than ignoring the attribute.
+    if (getTriple().isOSDarwin() && getTriple().isArm64e())
+      Err = Spec;
     return false;
+  }
 
   BPI.SignReturnAddr =
       llvm::StringSwitch<LangOptions::SignReturnAddressScopeKind>(PBP.Scope)

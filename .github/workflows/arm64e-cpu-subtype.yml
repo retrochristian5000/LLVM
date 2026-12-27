@@ -17,6 +17,8 @@ on:
       - 'clang/test/Driver/aarch64-march-native-darwin.c'
       - 'clang/lib/Driver/ToolChains/Clang.cpp'
       - 'clang/test/Driver/arch-arm64e.c'
+      - 'clang/lib/Basic/Targets/AArch64.cpp'
+      - 'clang/test/CodeGenCXX/arm64e-cxx-driver-abi.cpp'
       - 'clang/test/CodeGen/arm64e-c-driver-abi.c'
       - 'clang/test/CodeGen/arm64e-thread-abi.c'
       - 'lld/MachO/Arch/ARM64.cpp'
@@ -109,6 +111,7 @@ jobs:
             clang/test/Driver/aarch64-march.c \
             clang/test/Driver/aarch64-march-native-darwin.c \
             clang/test/CodeGen/arm64e-c-driver-abi.c \
+            clang/test/CodeGenCXX/arm64e-cxx-driver-abi.cpp \
             clang/test/CodeGen/arm64e-thread-abi.c \
             lld/test/MachO/arm64e-cpu-subtype.s \
             lld/test/MachO/arm64e-x1-dylib-metadata.s \

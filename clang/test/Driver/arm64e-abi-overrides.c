@@ -4,7 +4,7 @@
 // option disables one of its ABI defaults. Diagnose such overrides instead
 // of silently changing the object semantics or prohibiting experiments.
 
-// RUN: %clang -target arm64e-apple-macosx27.2 -c %s -### 2>&1 | FileCheck %s --check-prefix=CLEAN --implicit-check-not='arm64e-abi-override'
+// RUN: %clang -target arm64e-apple-macosx27.2 -c %s -### 2>&1 | FileCheck %s --check-prefix=CLEAN --implicit-check-not='[-Warm64e-abi-override]'
 // CLEAN: "-cc1" "-triple" "arm64e-apple-macosx27.2.0"
 // CLEAN: "-fptrauth-calls"
 
@@ -19,13 +19,13 @@
 // SUPPRESS: "-cc1"
 
 // The last of each positive/negative pair controls the effective ABI.
-// RUN: %clang -target arm64e-apple-macosx27.2 -fno-ptrauth-calls -fptrauth-calls -c %s -### 2>&1 | FileCheck %s --check-prefix=RESTORED --implicit-check-not='arm64e-abi-override'
+// RUN: %clang -target arm64e-apple-macosx27.2 -fno-ptrauth-calls -fptrauth-calls -c %s -### 2>&1 | FileCheck %s --check-prefix=RESTORED --implicit-check-not='[-Warm64e-abi-override]'
 // RESTORED: "-fptrauth-calls"
 // RUN: %clang -target arm64e-apple-macosx27.2 -fptrauth-calls -fno-ptrauth-calls -c %s -### 2>&1 | FileCheck %s --check-prefix=CALL
 
 // A plain arm64 compile may use these experimental flags without an arm64e
 // ABI warning because it does not advertise an arm64e binary ABI.
-// RUN: %clang -target arm64-apple-macosx27.2 -fno-ptrauth-calls -c %s -### 2>&1 | FileCheck %s --check-prefix=PLAIN --implicit-check-not='arm64e-abi-override'
+// RUN: %clang -target arm64-apple-macosx27.2 -fno-ptrauth-calls -c %s -### 2>&1 | FileCheck %s --check-prefix=PLAIN --implicit-check-not='[-Warm64e-abi-override]'
 // PLAIN: "-cc1" "-triple" "arm64-apple-macosx27.2.0"
 
 // Warn for the C++ and Objective-C pointer representation overrides as well.
@@ -59,7 +59,7 @@
 // RUN: %clang -target arm64e-apple-macosx13.0 -fptrauth-returns -fno-ptrauth-returns -msign-return-address=all -c %s -### 2>&1 | FileCheck %s --check-prefix=ALT --implicit-check-not='"-fptrauth-returns"'
 // ALT: warning: option '-fno-ptrauth-returns' changes the arm64e default for return addresses
 // ALT: "-msign-return-address=all" "-msign-return-address-key=a_key"
-// RUN: %clang -target arm64-apple-macosx13.0 -msign-return-address=all -c %s -### 2>&1 | FileCheck %s --check-prefix=PLAIN-PAC --implicit-check-not='arm64e-abi-override'
+// RUN: %clang -target arm64-apple-macosx13.0 -msign-return-address=all -c %s -### 2>&1 | FileCheck %s --check-prefix=PLAIN-PAC --implicit-check-not='[-Warm64e-abi-override]'
 // PLAIN-PAC: "-msign-return-address=all" "-msign-return-address-key=a_key"
 
 // BTI alone does not ask for a different return signing policy.
