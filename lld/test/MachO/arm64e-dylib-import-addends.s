@@ -32,6 +32,9 @@
 # RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
 # RUN:   -dylib -fixup_chains %t/big.o %t/libimport-test.dylib -o %t/big.dylib
 # RUN: llvm-objdump --macho --chained-fixups %t/big.dylib | FileCheck %s --check-prefixes=FMT64,COMMON
+## The weak flag is bit 16 of the 64-bit form. It must not pick up name bits.
+# RUN: llvm-objdump --macho --chained-fixups %t/big.dylib | \
+# RUN:   FileCheck %s --check-prefix=FMT64 --implicit-check-not='weak_import = 1'
 
 # RUN: llvm-mc -filetype=obj -triple=arm64e-apple-macos -o %t/small.o --defsym ADDEND=-2147483649 %t/consumer.s
 # RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
