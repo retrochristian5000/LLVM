@@ -23,7 +23,7 @@
 
 # INPUT: Relocation information (__TEXT,__eh_frame)
 # INPUT: PTRTGOT
-# GOT: Indirect symbols for (__DATA,__auth_got)
+# GOT: Indirect symbols for (__AUTH_CONST,__auth_got)
 # GOT: _imported_personality
 # FIXUP: pointer_format = 12 (DYLD_CHAINED_PTR_ARM64E_USERLAND24)
 # FIXUP: _imported_personality

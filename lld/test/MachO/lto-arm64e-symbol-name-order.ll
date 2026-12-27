@@ -51,8 +51,9 @@
 ; RUN: llvm-objdump --syms %t/archive-first.dylib | FileCheck %s --check-prefix=SYMBOLS
 ;
 ;; A bare symbol-name match also accepts an undefined entry. These checks
-;; require the prevailing definition and its caller in __TEXT,__text.
-; SYMBOLS-DAG: {{[[:xdigit:]]+}} g{{[[:space:]]+}}F __TEXT,__text{{.*}} __Z6symboli
+;; require the prevailing definition and its caller in __TEXT,__text. The
+;; definition is hidden, so a dylib must keep it local and not export it.
+; SYMBOLS-DAG: {{[[:xdigit:]]+}} l{{[[:space:]]+}}F __TEXT,__text .hidden __Z6symboli
 ; SYMBOLS-DAG: {{[[:xdigit:]]+}} g{{[[:space:]]+}}F __TEXT,__text{{.*}} _main
 ; ABI: CpuSubType: CPU_SUBTYPE_ARM64E (0x2)
 ; ABI-NEXT: CpuSubTypeCapabilities: 0x80000000

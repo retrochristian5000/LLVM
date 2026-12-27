@@ -35,8 +35,9 @@
 ; AOBJ: CpuSubType: CPU_SUBTYPE_ARM64_ALL (0x0)
 ;
 ;; Verify the same ARM64e pointer-authentication semantics in an executable
-;; produced through full LTO and cached ThinLTO. A native entry point keeps
-;; the bitcode callback live across the link.
+;; produced through full LTO and cached ThinLTO. The native entry point refers
+;; to the bitcode callback. Without that, whole-program LTO may prove that the
+;; callback never changes and fold away the signed pointer this test checks.
 ; RUN: llvm-mc -filetype=obj -triple=arm64e-apple-macos -o %t/main.o %t/main.s
 ; RUN: llvm-mc -filetype=obj -triple=arm64e-apple-macos -o %t/support.o %t/support.s
 ; RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
@@ -74,6 +75,8 @@
 .text
 .globl _main
 _main:
+  adrp x8, __whp_callback@PAGE
+  add x8, x8, __whp_callback@PAGEOFF
   mov w0, #7
   b __whp_indirect
 
@@ -87,8 +90,7 @@ _pie_support:
 target datalayout = "e-m:o-i64:64-i128:128-n32:64-S128-Fn32"
 target triple = "arm64e-apple-macosx13.0.0"
 
-@_whp_target.ptrauth = private constant { ptr, i32, i64, i64 } { ptr @_whp_target, i32 0, i64 0, i64 0 }, section "llvm.ptrauth", align 8
-@_whp_callback = global ptr @_whp_target.ptrauth, align 8
+@_whp_callback = global ptr ptrauth (ptr @_whp_target, i32 0), align 8
 
 declare i32 @_whp_target(i32)
 

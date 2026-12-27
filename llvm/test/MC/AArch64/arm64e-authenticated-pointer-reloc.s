@@ -1,7 +1,7 @@
 // RUN: llvm-mc -triple=arm64-apple-darwin < %s | \
 // RUN:   FileCheck %s --check-prefix=ASM
 
-// RUN: llvm-mc -triple=arm64-apple-darwin -filetype=obj < %s | \
+// RUN: llvm-mc -triple=arm64e-apple-darwin -filetype=obj < %s | \
 // RUN:   llvm-readobj --expand-relocs --sections \
 // RUN:   --section-relocations --section-data - | \
 // RUN:   FileCheck %s --check-prefix=RELOC

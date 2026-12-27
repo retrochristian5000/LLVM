@@ -18,13 +18,16 @@
 # DISABLED: -no_fixup_chains is incompatible with arm64e
 
 ## -no_pie must not bypass arm64e's authenticated fixups and emit an
-## unauthenticated lazy-binding/stub path. Fail before writing the image.
-# RUN: rm -f %t-nopie
-# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
+## unauthenticated lazy-binding/stub path. As for arm64, the option is ignored
+## with a warning, so the image must still be PIE and use arm64e fixups.
+# RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
 # RUN:   -execute -no_pie -e _foo %t-arm64e.o -o %t-nopie 2>&1 | \
 # RUN:   FileCheck %s --check-prefix=NOPIE
-# RUN: test ! -e %t-nopie
-# NOPIE: -no_pie is incompatible with arm64e
+# RUN: llvm-readobj --file-headers %t-nopie | FileCheck %s --check-prefix=PIE
+# RUN: llvm-objdump --macho --chained-fixups %t-nopie | \
+# RUN:   FileCheck %s --check-prefix=CHAINED
+# NOPIE: warning: -no_pie ignored for arm64e
+# PIE: MH_PIE
 
 ## Apple ld gives -fixup_chains precedence in either argument order.
 # RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
