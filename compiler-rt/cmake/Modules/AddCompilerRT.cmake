@@ -585,8 +585,11 @@ function(add_compiler_rt_test test_suite test_name arch)
   # eg: the build compiler use lld linker and we build clang with default ld linker
   # then to be tested clang will complain about lld options like --color-diagnostics.
   if(NOT MSVC AND COMPILER_RT_STANDALONE_BUILD)
-    set(TEST_LINK_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${TEST_LINK_FLAGS}")
-    separate_arguments(TEST_LINK_FLAGS)
+    # CMAKE_EXE_LINKER_FLAGS is a command-line string; TEST_LINK_FLAGS is
+    # already a CMake list. Splitting the combined string corrupts arguments
+    # such as SDK paths and quoted linker options.
+    separate_arguments(global_link_flags NATIVE_COMMAND "${CMAKE_EXE_LINKER_FLAGS}")
+    list(PREPEND TEST_LINK_FLAGS ${global_link_flags})
   endif()
   if(NOT COMPILER_RT_STANDALONE_BUILD AND COMPILER_RT_HAS_LLD AND "lld" IN_LIST LLVM_ENABLE_PROJECTS)
     # CMAKE_EXE_LINKER_FLAGS may contain -fuse=lld
@@ -595,10 +598,10 @@ function(add_compiler_rt_test test_suite test_name arch)
   endif()
   add_custom_command(
     OUTPUT "${output_bin}"
-    COMMAND ${COMPILER_RT_TEST_CXX_COMPILER} ${TEST_OBJECTS} -o "${output_bin}"
+    COMMAND "${COMPILER_RT_TEST_CXX_COMPILER}" ${TEST_OBJECTS} -o "${output_bin}"
             ${TEST_LINK_FLAGS}
     DEPENDS ${TEST_DEPS}
-    )
+    VERBATIM)
   add_custom_target(T${test_name} DEPENDS "${output_bin}")
   set_target_properties(T${test_name} PROPERTIES FOLDER "Compiler-RT/Tests")
 

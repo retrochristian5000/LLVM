@@ -20,14 +20,23 @@ function(check_assembler_flag outvar flag)
     set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 
     # Try to assemble an empty file with a .S name, using the provided flag.
-    set(asm_source_file
-      ${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CheckAssemblerFlag.S)
-    write_file(${asm_source_file} "")
-    try_compile(${outvar}
-      ${CMAKE_BINARY_DIR}
-      SOURCES ${asm_source_file}
-      CMAKE_FLAGS -DCMAKE_ASM_COMPILER_TARGET=${CMAKE_C_COMPILER_TARGET}
-      COMPILE_DEFINITIONS ${flag})
+    if(CMAKE_VERSION VERSION_GREATER_EQUAL 3.25)
+      # The modern signature gives each probe its own scratch directory.
+      try_compile(${outvar}
+        SOURCE_FROM_CONTENT CheckAssemblerFlag.S ""
+        CMAKE_FLAGS "-DCMAKE_ASM_COMPILER_TARGET=${CMAKE_C_COMPILER_TARGET}"
+        COMPILE_DEFINITIONS ${flag})
+    else()
+      # Keep LLVM's currently supported CMake 3.20–3.24 hosts working.
+      set(asm_source_file
+        "${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CheckAssemblerFlag-${outvar}.S")
+      file(WRITE "${asm_source_file}" "")
+      try_compile(${outvar}
+        "${CMAKE_BINARY_DIR}"
+        SOURCES "${asm_source_file}"
+        CMAKE_FLAGS "-DCMAKE_ASM_COMPILER_TARGET=${CMAKE_C_COMPILER_TARGET}"
+        COMPILE_DEFINITIONS ${flag})
+    endif()
 
     if(NOT CMAKE_REQUIRED_QUIET)
       if(${outvar})

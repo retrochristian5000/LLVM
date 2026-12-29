@@ -11,6 +11,10 @@ on:
       - 'compiler-rt/cmake/Modules/AddCompilerRT.cmake'
       - 'compiler-rt/cmake/Modules/CompilerRTCompile.cmake'
       - 'compiler-rt/cmake/tests/darwin-tool-invocation.py'
+      - 'clang/cmake/caches/3-stage-base.cmake'
+      - 'compiler-rt/cmake/Modules/CheckAssemblerFlag.cmake'
+      - 'llvm/cmake/modules/AddLLVM.cmake'
+      - 'compiler-rt/cmake/tests/modern-cmake-invocation.py'
       - 'compiler-rt/cmake/tests/arm-implicit-it-isolation.py'
       - 'compiler-rt/cmake/Modules/CompilerRTDarwinUtils.cmake'
       - 'compiler-rt/cmake/base-config-ix.cmake'
@@ -40,3 +44,5 @@ jobs:
         run: python3 compiler-rt/cmake/tests/native-darwin-sanitizer-deployment.py
       - name: Exercise shell-free Darwin linker, signing and header probes
         run: python3 compiler-rt/cmake/tests/darwin-tool-invocation.py
+      - name: Exercise modern CMake host, assembler, lit and runtime link calls
+        run: python3 compiler-rt/cmake/tests/modern-cmake-invocation.py

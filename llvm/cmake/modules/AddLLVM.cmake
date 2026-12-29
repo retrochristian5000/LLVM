@@ -2235,11 +2235,13 @@ endfunction()
 # management functions.
 function(add_lit_target target comment)
   cmake_parse_arguments(ARG "" "" "PARAMS;DEPENDS;ARGS" ${ARGN})
-  set(LIT_ARGS "${ARG_ARGS} ${LLVM_LIT_ARGS}")
-  separate_arguments(LIT_ARGS)
-  if (NOT CMAKE_CFG_INTDIR STREQUAL ".")
-    list(APPEND LIT_ARGS --param build_mode=${CMAKE_CFG_INTDIR})
-  endif ()
+  # Keep explicit ARGS as a list and parse only the user command-line string.
+  separate_arguments(default_lit_args NATIVE_COMMAND "${LLVM_LIT_ARGS}")
+  set(LIT_ARGS ${ARG_ARGS} ${default_lit_args})
+  get_property(is_multi_config GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+  if(is_multi_config)
+    list(APPEND LIT_ARGS --param "build_mode=$<CONFIG>")
+  endif()
 
   # Get the path to the lit to *run* tests with.  This can be overriden by
   # the user by specifying -DLLVM_EXTERNAL_LIT=<path-to-lit.py>
@@ -2259,7 +2261,7 @@ function(add_lit_target target comment)
       COMMAND ${LIT_COMMAND} ${ARG_UNPARSED_ARGUMENTS}
       COMMENT "${comment}"
       USES_TERMINAL
-      )
+      VERBATIM)
   else()
     add_custom_target(${target}
       COMMAND ${CMAKE_COMMAND} -E echo "${target} does nothing, no tools built.")
