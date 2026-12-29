@@ -2,6 +2,30 @@ include(ExternalProject)
 include(CompilerRTUtils)
 include(HandleCompilerRT)
 
+# Check the optional linker-signed flag without relying on a shell or grep.
+# A nonexistent input deliberately makes codesign exit unsuccessfully; only
+# a missing-input diagnostic confirms the option was parsed and accepted.
+function(compiler_rt_codesign_supports_linker_signed codesign result)
+  set(${result} FALSE PARENT_SCOPE)
+  set(probe "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/compiler-rt-codesign-probe-missing")
+  if(EXISTS "${probe}" OR IS_SYMLINK "${probe}")
+    return()
+  endif()
+  execute_process(
+    COMMAND "${CMAKE_COMMAND}" -E env LC_ALL=C "${codesign}"
+            -f -s - -o linker-signed "${probe}"
+    RESULT_VARIABLE status
+    OUTPUT_VARIABLE output
+    ERROR_VARIABLE output
+  )
+  string(FIND "${output}" "${probe}" probe_position)
+  if(status STREQUAL "1" AND probe_position GREATER_EQUAL 0 AND
+     "${output}" MATCHES "No such file or directory" AND
+     NOT "${output}" MATCHES "invalid argument")
+    set(${result} TRUE PARENT_SCOPE)
+  endif()
+endfunction()
+
 function(set_target_output_directories target output_dir)
   # For RUNTIME_OUTPUT_DIRECTORY variable, Multi-configuration generators
   # append a per-configuration subdirectory to the specified directory.
@@ -429,13 +453,10 @@ function(add_compiler_rt_runtime name type)
         # signature is marked as `linker-signed` when that is supported so that it
         # behaves as expected when processed by subsequent tooling.
         #
-        # Detect whether `codesign` supports `-o linker-signed` by passing it as an
-        # argument and looking for `invalid argument "linker-signed"` in its output.
-        # FIXME: Remove this once all supported toolchains support `-o linker-signed`.
-        execute_process(
-          COMMAND sh -c "${CODESIGN} -f -s - -o linker-signed this-does-not-exist 2>&1 | grep -q linker-signed"
-          RESULT_VARIABLE CODESIGN_SUPPORTS_LINKER_SIGNED
-        )
+        # Detect support using an explicitly missing input, so an unavailable
+        # or failing tool cannot enable the optional signing flag.
+        compiler_rt_codesign_supports_linker_signed(
+          "${CODESIGN}" CODESIGN_SUPPORTS_LINKER_SIGNED)
 
         set(EXTRA_CODESIGN_ARGUMENTS)
         if (CODESIGN_SUPPORTS_LINKER_SIGNED)
@@ -444,9 +465,9 @@ function(add_compiler_rt_runtime name type)
 
         add_custom_command(TARGET ${libname}
           POST_BUILD
-          COMMAND ${CODESIGN} --sign - ${EXTRA_CODESIGN_ARGUMENTS} $<TARGET_FILE:${libname}>
-          WORKING_DIRECTORY ${COMPILER_RT_OUTPUT_LIBRARY_DIR}
-          COMMAND_EXPAND_LISTS
+          COMMAND "${CODESIGN}" --sign - ${EXTRA_CODESIGN_ARGUMENTS} $<TARGET_FILE:${libname}>
+          WORKING_DIRECTORY "${COMPILER_RT_OUTPUT_LIBRARY_DIR}"
+          VERBATIM
         )
       endif()
     endif()
