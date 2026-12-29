@@ -4,7 +4,8 @@ on:
   push:
     paths:
       - 'clang/include/clang/AST/DeclContextInternals.h'
-      - 'clang/unittests/AST/DeclBaseTest.cpp'
+      - 'clang/unittests/AST/StoredDeclsListTest.cpp'
+      - 'clang/unittests/AST/CMakeLists.txt'
       - 'clang/include/clang/ScalableStaticAnalysis/Analyses/**'
       - 'clang/lib/ScalableStaticAnalysis/Analyses/**'
       - 'clang/unittests/ScalableStaticAnalysis/**'
@@ -38,7 +39,7 @@ jobs:
       - name: Build affected libraries and regression tests
         run: |
           set -o pipefail
-          ninja -C build-warnings ASTTests TargetParserTests \
+          ninja -C build-warnings StoredDeclsListTests TargetParserTests \
             ClangScalableAnalysisTests LLVMCodeGen lldCOFF llvm-objdump \
             2>&1 | tee build-warnings/build.log
       - name: Check the specific compiler warnings stay fixed
@@ -48,7 +49,7 @@ jobs:
           fi
       - name: Test declaration list erasure and TriMedia data layout
         run: |
-          ast=$(find build-warnings -type f -name ASTTests -perm -u+x -print -quit)
+          ast=$(find build-warnings -type f -name StoredDeclsListTests -perm -u+x -print -quit)
           triple=$(find build-warnings -type f -name TargetParserTests -perm -u+x -print -quit)
           test -n "$ast"
           test -n "$triple"
