@@ -674,6 +674,10 @@ std::string Triple::computeDataLayout(StringRef ABIName) const {
     // LLVM data layout.
     return "";
 
+  case Triple::trimedia:
+  case Triple::trimediaeb:
+    // Recognized for ELF object inspection, but no LLVM code generation ABI
+    // or data layout has been established for either byte order.
   case Triple::UnknownArch:
     return "";
   }

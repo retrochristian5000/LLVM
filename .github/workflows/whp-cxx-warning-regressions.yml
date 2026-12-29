@@ -1,0 +1,61 @@
+name: WHP C++ warning regressions
+
+on:
+  push:
+    paths:
+      - 'clang/include/clang/AST/DeclContextInternals.h'
+      - 'clang/unittests/AST/DeclBaseTest.cpp'
+      - 'clang/include/clang/ScalableStaticAnalysis/Analyses/**'
+      - 'clang/lib/ScalableStaticAnalysis/Analyses/**'
+      - 'clang/unittests/ScalableStaticAnalysis/**'
+      - 'clang/lib/Lex/Lexer.cpp'
+      - 'llvm/lib/Analysis/AssumptionCache.cpp'
+      - 'llvm/lib/CodeGen/Rematerializer.cpp'
+      - 'llvm/lib/TargetParser/TargetDataLayout.cpp'
+      - 'llvm/unittests/TargetParser/TripleTest.cpp'
+      - 'llvm/tools/llvm-objdump/COFFDump.cpp'
+      - 'lld/COFF/SymbolTable.cpp'
+      - '.github/workflows/whp-cxx-warning-regressions.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  warnings:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - name: Configure LLVM and Clang with assertions
+        run: |
+          cmake -S llvm -B build-warnings -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_ASSERTIONS=ON \
+            -DLLVM_ENABLE_PROJECTS="clang;lld" \
+            -DLLVM_TARGETS_TO_BUILD=X86 -DLLVM_INCLUDE_TESTS=ON
+      - name: Build affected libraries and regression tests
+        run: |
+          set -o pipefail
+          ninja -C build-warnings ASTTests TargetParserTests \
+            ClangScalableAnalysisTests LLVMCodeGen lldCOFF llvm-objdump \
+            2>&1 | tee build-warnings/build.log
+      - name: Check the specific compiler warnings stay fixed
+        run: |
+          if grep -E 'DeclContextInternals\.h:.*warning:.*return address of local|TargetDataLayout\.cpp:.*warning: enumeration value.*(trimedia|LastArchType)|AssumptionCache\.cpp:.*warning: suggest parentheses|Lexer\.cpp:.*warning: enumerated and non-enumerated|Rematerializer\.cpp:.*warning: loop variable|SymbolTable\.cpp:.*warning: comparison of integer expressions|COFFDump\.cpp:.*warning: comparison of integer expressions|(PointerFlow|UnsafeBufferUsage)(Format)?\.cpp:.*warning:.*has not been declared within' build-warnings/build.log; then
+            exit 1
+          fi
+      - name: Test declaration list erasure and TriMedia data layout
+        run: |
+          ast=$(find build-warnings -type f -name ASTTests -perm -u+x -print -quit)
+          triple=$(find build-warnings -type f -name TargetParserTests -perm -u+x -print -quit)
+          test -n "$ast"
+          test -n "$triple"
+          "$ast" --gtest_filter=StoredDeclsListTest.*
+          "$triple" --gtest_filter=TripleTest.TriMediaFirmwareIdentity
+      - name: Test scalable analysis factory and accessor declarations
+        run: |
+          test_bin=$(find build-warnings -type f -name ClangScalableAnalysisTests -perm -u+x -print -quit)
+          test -n "$test_bin"
+          "$test_bin" --gtest_filter='PointerFlowWPATest.*:UnsafeBufferUsageWPATest.*:UnsafeBufferReachableAnalysisTest.*'

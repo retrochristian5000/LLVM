@@ -1688,10 +1688,11 @@ diagnoseMathematicalNotationInIdentifier(DiagnosticsEngine &Diags,
   (void)MathContinueChars;
   assert((MathStartChars.contains(C) || MathContinueChars.contains(C)) &&
          "Unexpected mathematical notation codepoint");
-  unsigned DiagID = LangOpts.CPlusPlus
-                        ? DiagnosticIDs::getCompatDiagId(
-                              LangOpts, diag_compat::mathematical_notation)
-                        : diag::ext_mathematical_notation;
+  unsigned DiagID =
+      LangOpts.CPlusPlus
+          ? DiagnosticIDs::getCompatDiagId(LangOpts,
+                                           diag_compat::mathematical_notation)
+          : static_cast<unsigned>(diag::ext_mathematical_notation);
   Diags.Report(Range.getBegin(), DiagID)
       << EscapeSingleCodepointForDiagnostic(C) << Range;
 }

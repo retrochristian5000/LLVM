@@ -49,30 +49,36 @@ class StoredDeclsList {
       return nullptr;
 
     ASTContext &C = getASTContext();
-    DeclListNode::Decls NewHead = nullptr;
-    DeclListNode::Decls *NewLast = nullptr;
-    DeclListNode::Decls *NewTail = &NewHead;
+    Decls NewHead = nullptr;
+    DeclListNode *Last = nullptr;
+    DeclListNode *Previous = nullptr;
     while (true) {
       if (!ShouldErase(*DeclListNode::iterator(List))) {
-        NewLast = NewTail;
-        *NewTail = List;
-        if (auto *Node = List.dyn_cast<DeclListNode*>()) {
-          NewTail = &Node->Rest;
+        if (Last)
+          Last->Rest = List;
+        else
+          NewHead = List;
+
+        if (auto *Node = List.dyn_cast<DeclListNode *>()) {
+          Previous = Last;
+          Last = Node;
           List = Node->Rest;
         } else {
           break;
         }
-      } else if (DeclListNode *N = List.dyn_cast<DeclListNode*>()) {
-        List = N->Rest;
-        C.DeallocateDeclListNode(N);
+      } else if (auto *Node = List.dyn_cast<DeclListNode *>()) {
+        List = Node->Rest;
+        C.DeallocateDeclListNode(Node);
       } else {
-        // We're discarding the last declaration in the list. The last node we
-        // want to keep (if any) will be of the form DeclListNode(D, <rest>);
-        // replace it with just D.
-        if (NewLast) {
-          DeclListNode *Node = cast<DeclListNode *>(*NewLast);
-          *NewLast = Node->D;
-          C.DeallocateDeclListNode(Node);
+        // The last declaration was removed. Collapse the last retained node
+        // to a NamedDecl, preserving its link from the preceding node or head.
+        if (Last) {
+          if (Previous)
+            Previous->Rest = Last->D;
+          else
+            NewHead = Last->D;
+          C.DeallocateDeclListNode(Last);
+          Last = Previous;
         }
         break;
       }
@@ -81,16 +87,10 @@ class StoredDeclsList {
 
     assert(llvm::none_of(getLookupResult(), ShouldErase) && "Still exists!");
 
-    if (!Data.getPointer())
-      // All declarations are erased.
-      return nullptr;
-    else if (isa<NamedDecl *>(NewHead))
-      // The list only contains a declaration, the header itself.
-      return (DeclListNode::Decls *)&Data;
-    else {
-      assert(NewLast && isa<NamedDecl *>(*NewLast) && "Not the tail?");
-      return NewLast;
-    }
+    // Only a real list node can supply a tail slot. The empty and singleton
+    // forms have no slot: Data is a tagged PointerIntPair, not a Decls object.
+    assert(!Last || isa<NamedDecl *>(Last->Rest));
+    return Last ? &Last->Rest : nullptr;
   }
 
   void erase(NamedDecl *ND) {
@@ -207,10 +207,15 @@ public:
       return;
     }
 
-    // Append the Decls.
-    DeclListNode *Node = C.AllocateDeclListNode(cast<NamedDecl *>(*Tail));
+    // Append the Decls, using the tagged head setter for a singleton.
+    NamedDecl *Last = Tail ? cast<NamedDecl *>(*Tail) : getAsDecl();
+    assert(Last && "Missing tail declaration");
+    DeclListNode *Node = C.AllocateDeclListNode(Last);
     Node->Rest = DeclsAsList;
-    *Tail = Node;
+    if (Tail)
+      *Tail = Node;
+    else
+      Data.setPointer(Node);
   }
 
   /// Return the list of all the decls.

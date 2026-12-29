@@ -25,6 +25,8 @@ TEST(TripleTest, TriMediaFirmwareIdentity) {
   Triple Big("trimediaeb-unknown-none");
   EXPECT_EQ(Triple::trimedia, Little.getArch());
   EXPECT_EQ(Triple::trimediaeb, Big.getArch());
+  EXPECT_TRUE(Little.computeDataLayout().empty());
+  EXPECT_TRUE(Big.computeDataLayout().empty());
   EXPECT_EQ(Triple::trimedia, Triple::parseArch("trimedia"));
   EXPECT_EQ(Triple::trimediaeb, Triple::parseArch("trimediaeb"));
   EXPECT_EQ(Triple::trimedia, Triple::getArchTypeForLLVMName("trimedia"));

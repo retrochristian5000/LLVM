@@ -1453,7 +1453,8 @@ void SymbolTable::parseAligncomm(StringRef s) {
   int v;
   // The exponent must fit the uint32_t alignment used by Chunk. Shifting a
   // signed int by a negative value or by 31 or more is undefined behavior.
-  if (align.getAsInteger(0, v) || v < 0 || v > Log2MaxChunkAlignment) {
+  if (align.getAsInteger(0, v) || v < 0 ||
+      v > static_cast<int>(Log2MaxChunkAlignment)) {
     Err(ctx) << "/aligncomm: invalid argument: " << s;
     return;
   }

@@ -165,8 +165,8 @@ void AssumptionCache::removeAffectedValues(AssumeInst *CI) {
         break;
     }
 
-    assert(ExpectedMatches[AV.Assume] == 0 ||
-           Found && "already unregistered or incorrect cache state");
+    assert((ExpectedMatches[AV.Assume] == 0 || Found) &&
+           "already unregistered or incorrect cache state");
 
     if (!HasNonnull)
       AffectedValues.erase(AVI);

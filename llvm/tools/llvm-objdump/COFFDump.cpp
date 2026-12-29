@@ -905,7 +905,7 @@ static void printWin64EHUnwindInfoV3(ArrayRef<uint8_t> Data) {
   // corresponding flag is set. We don't have symbol-formatting context here
   // (unlike readobj), so we print the raw RVA / fields.
   if (Info.Flags & (UNW_ExceptionHandler | UNW_TerminateHandler)) {
-    if (Info.PayloadSize + 4 <= Data.size()) {
+    if (Info.PayloadSize + sizeof(uint32_t) <= Data.size()) {
       uint32_t HandlerRVA = support::endian::read32le(&Data[Info.PayloadSize]);
       outs() << format("    Handler: 0x%X\n", HandlerRVA);
     }
