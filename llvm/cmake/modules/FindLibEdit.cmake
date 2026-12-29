@@ -20,15 +20,15 @@ find_path(LibEdit_INCLUDE_DIRS NAMES histedit.h HINTS ${PC_LIBEDIT_INCLUDE_DIRS}
 find_library(LibEdit_LIBRARIES NAMES edit HINTS ${PC_LIBEDIT_LIBRARY_DIRS})
 
 include(CheckIncludeFile)
-# A previous SDK or libedit installation must not supply the probe result.
-unset(HAVE_HISTEDIT_H CACHE)
-unset(HAVE_HISTEDIT_H)
+# Cache native probes only while their actual provider and settings match.
+include("${CMAKE_CURRENT_LIST_DIR}/LLVMDependencyProbeCache.cmake")
 if(LibEdit_LIBRARIES AND LibEdit_INCLUDE_DIRS AND
    EXISTS "${LibEdit_INCLUDE_DIRS}/histedit.h")
   include(CMakePushCheckState)
   cmake_push_check_state()
   list(PREPEND CMAKE_REQUIRED_INCLUDES "${LibEdit_INCLUDE_DIRS}")
   list(APPEND CMAKE_REQUIRED_LIBRARIES ${LibEdit_LIBRARIES})
+  llvm_prepare_dependency_probe(HAVE_HISTEDIT_H HEADERS histedit.h)
   check_include_file(histedit.h HAVE_HISTEDIT_H)
   cmake_pop_check_state()
   if (HAVE_HISTEDIT_H)
@@ -49,6 +49,8 @@ if(LibEdit_LIBRARIES AND LibEdit_INCLUDE_DIRS AND
     set(LibEdit_INCLUDE_DIRS "")
     set(LibEdit_LIBRARIES "")
   endif()
+else()
+  set(HAVE_HISTEDIT_H FALSE)
 endif()
 
 include(FindPackageHandleStandardArgs)

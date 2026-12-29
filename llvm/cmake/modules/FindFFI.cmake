@@ -28,7 +28,7 @@ pkg_check_modules(PC_LIBFFI QUIET libffi)
 
 # Re-evaluate the header layout on every configure. A cached result for
 # ffi.h must not mask ffi/ffi.h when the SDK or provider changes.
-foreach(var FFI_HEADER HAVE_FFI_H HAVE_FFI_FFI_H HAVE_FFI_CALL)
+foreach(var FFI_HEADER HAVE_FFI_H HAVE_FFI_FFI_H)
   unset(${var} CACHE)
   unset(${var})
 endforeach()
@@ -82,6 +82,13 @@ if(FFI_LIBRARIES AND (NOT FFI_REQUIRE_INCLUDE OR FFI_HEADER))
     int main(void) { ffi_call(0, 0, 0, 0); }
     ]=])
   endif()
+  include("${CMAKE_CURRENT_LIST_DIR}/LLVMDependencyProbeCache.cmake")
+  set(ffi_probe_headers)
+  if(FFI_REQUIRE_INCLUDE)
+    set(ffi_probe_headers "${FFI_HEADER}")
+  endif()
+  llvm_prepare_dependency_probe(HAVE_FFI_CALL
+    HEADERS ${ffi_probe_headers} INPUTS "${FFI_REQUIRE_INCLUDE}" "${HAVE_FFI_CALL_SRC}")
   if(DEFINED CMAKE_C_COMPILER)
     include(CheckCSourceCompiles)
     check_c_source_compiles("${HAVE_FFI_CALL_SRC}" HAVE_FFI_CALL)
@@ -90,6 +97,8 @@ if(FFI_LIBRARIES AND (NOT FFI_REQUIRE_INCLUDE OR FFI_HEADER))
     check_cxx_source_compiles("${HAVE_FFI_CALL_SRC}" HAVE_FFI_CALL)
   endif()
   cmake_pop_check_state()
+else()
+  set(HAVE_FFI_CALL FALSE)
 endif()
 
 unset(required_includes)

@@ -83,13 +83,16 @@ endif()
 """.replace(r"\$", "$"))
 
     def configure(ffi, edit):
-        run("cmake", "-S", str(consumer), "-B", str(root / "build"),
+        return run("cmake", "-S", str(consumer), "-B", str(root / "build"),
             "-G", "Ninja", f"-DLLVM_MODULES={MODULES}",
             f"-DFFI_INCLUDE_DIRS={headers}", f"-DFFI_LIBRARIES={library}",
             f"-DLibEdit_INCLUDE_DIRS={headers}", f"-DLibEdit_LIBRARIES={library}",
             f"-DEXPECT_FFI={ffi}", f"-DEXPECT_EDIT={'ON' if edit else 'OFF'}")
 
     configure("flat", True)
+    unchanged = configure("flat", True)
+    assert "Performing Test HAVE_FFI_CALL" not in unchanged, unchanged
+    assert "Looking for histedit.h" not in unchanged, unchanged
     (headers / "ffi.h").unlink()
     write(headers / "ffi/ffi.h", ffi_header)
     configure("nested", True)
@@ -101,4 +104,4 @@ endif()
     configure("nested", False)
     write(headers / "histedit.h", "#define LIBEDIT_MAJOR 3\n#define LIBEDIT_MINOR 1\n")
     configure("nested", True)
-print("LLVM header discovery: five configure/reconfigure cases passed")
+print("LLVM header discovery: six configure/reconfigure cases passed")
