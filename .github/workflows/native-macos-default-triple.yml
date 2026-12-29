@@ -6,6 +6,8 @@ on:
       - 'llvm/CMakeLists.txt'
       - 'llvm/cmake/config-ix.cmake'
       - 'llvm/cmake/modules/GetHostTriple.cmake'
+      - 'llvm/cmake/config.guess.zsh'
+      - 'llvm/cmake/config.guess'
       - 'runtimes/CMakeLists.txt'
       - 'llvm/cmake/tests/check-native-macos-host-inference.py'
       - 'llvm/cmake/modules/CheckNativeMacOSTriple.cmake'
@@ -17,9 +19,16 @@ permissions:
   contents: read
 jobs:
   target-contract:
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Zsh for shell routing checks
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zsh
       - name: Verify versioned macOS triplets and reject iOS variants
         run: cmake -P llvm/cmake/tests/check-native-macos-default-triple.cmake
       - name: Preserve the selected Mach-O host ABI in runtime projects
