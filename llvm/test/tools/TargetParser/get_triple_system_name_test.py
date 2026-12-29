@@ -75,6 +75,21 @@ class Test(unittest.TestCase):
         for triple, want in cases.items():
             self.assertEqual(g.system_name(self.names, triple), want, triple)
 
+    def test_explicit_os_beats_vendor_or_trailing_os(self):
+        # Triple::normalize preserves a recognized OS in component 2.
+        for triple, want in {
+            "arm64e-freebsd-macosx15.0": "Darwin",
+            "arm64e-freebsd-darwin24": "Darwin",
+            "aarch64-macosx-freebsd14": "FreeBSD",
+            "aarch64-apple-freebsd14": "FreeBSD",
+            "arm64e-apple-macosx15.0-freebsd": "Darwin",
+            "aarch64-freebsd-linux-gnu": "Linux",
+            "arm64e-freebsd-ios18.0": "iOS",
+            "aarch64-freebsd": "FreeBSD",
+        }.items():
+            with self.subTest(triple=triple):
+                self.assertEqual(g.system_name(self.names, triple), want)
+
     def test_os_aliases(self):
         # The TRIPLE_OS_ALIAS rows resolve to their target OS's CMake name.
         cases = {

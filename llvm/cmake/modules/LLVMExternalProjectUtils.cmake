@@ -78,24 +78,35 @@ function(llvm_ExternalProject_Add name source_dir)
     ${ARGN})
   canonicalize_tool_name(${name} nameCanon)
 
-  foreach(arg ${ARG_CMAKE_ARGS})
-    # Accept both -DVAR=value and -DVAR:TYPE=value CMake arguments.
+  if(NOT ARG_TARGET_TRIPLE)
+    set(target_triple ${LLVM_DEFAULT_TARGET_TRIPLE})
+  else()
+    set(target_triple ${ARG_TARGET_TRIPLE})
+  endif()
+
+  # The explicit child arguments take precedence over project-wide defaults.
+  # Accept typed and untyped cache assignments in their actual command order.
+  set(_cmake_system_name "")
+  foreach(arg IN LISTS ${nameCanon}_CMAKE_ARGS ARG_CMAKE_ARGS)
     if(arg MATCHES "^-DCMAKE_SYSTEM_NAME(:[^=]+)?=(.*)$")
       set(_cmake_system_name "${CMAKE_MATCH_2}")
     endif()
   endforeach()
 
-  # If the subproject does not override CMAKE_SYSTEM_NAME, use the configured
-  # target system. The host system can differ in cross builds (e.g. when
-  # selecting Darwin-specific llvm-libtool-darwin and llvm-lipo).
-  if (NOT _cmake_system_name)
+  if(NOT _cmake_system_name)
     set(_cmake_system_name "${CMAKE_SYSTEM_NAME}")
-  endif()
-
-  if(NOT ARG_TARGET_TRIPLE)
-    set(target_triple ${LLVM_DEFAULT_TARGET_TRIPLE})
-  else()
-    set(target_triple ${ARG_TARGET_TRIPLE})
+    # A Darwin/FreeBSD cross-runtime build must not inherit the parent's
+    # object format or linker family merely because both systems are BSD.
+    # Leave native builds and other cross-toolchain policies unchanged.
+    if(ARG_TARGET_TRIPLE AND CMAKE_SYSTEM_NAME MATCHES "^(Darwin|FreeBSD)$")
+      include(GetTripleCMakeSystemName)
+      get_triple_cmake_system_name("${ARG_TARGET_TRIPLE}" _target_system_name)
+      if(_target_system_name MATCHES "^(Darwin|FreeBSD)$" AND
+         NOT _target_system_name STREQUAL CMAKE_SYSTEM_NAME)
+        set(_cmake_system_name "${_target_system_name}")
+        list(APPEND ARG_CMAKE_ARGS "-DCMAKE_SYSTEM_NAME=${_cmake_system_name}")
+      endif()
+    endif()
   endif()
 
   is_msvc_triple(is_msvc_target "${target_triple}")
@@ -326,7 +337,9 @@ function(llvm_ExternalProject_Add name source_dir)
     set(exclude EXCLUDE_FROM_ALL 1)
   endif()
 
-  if(CMAKE_SYSROOT)
+  # A sysroot belongs to the system it was configured for. Explicit child
+  # CMAKE_SYSROOT arguments remain in ARG_CMAKE_ARGS.
+  if(CMAKE_SYSROOT AND _cmake_system_name STREQUAL CMAKE_SYSTEM_NAME)
     set(sysroot_arg -DCMAKE_SYSROOT=${CMAKE_SYSROOT})
   endif()
 

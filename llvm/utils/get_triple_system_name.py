@@ -70,15 +70,13 @@ def parse(def_path):
 
 def system_name(names, triple):
     # Mirror the component classification of Triple::normalize: do not
-    # trust fixed positions. A triple may omit the vendor
+    # assume all positions are populated. A triple may omit the vendor
     # (aarch64-linux-android), put the os in the vendor slot
     # (wasm32-wasi, i686-linux), or even be a bare os with no arch at
     # all (clang accepts --target=darwin as unknown-unknown-darwin),
-    # so scan every component and use the first that classifies. No
-    # arch name is a prefix of any os/env name, so scanning the first
-    # component too cannot misclassify a real arch. This makes the
-    # result match what normalize would produce even for unnormalized
-    # inputs.
+    # so also scan noncanonical components when the OS slot is unknown.
+    # No arch name is a prefix of an OS/env name, so scanning the first
+    # component too cannot misclassify a real arch.
     parts = triple.split("-")
 
     # Environment override takes precedence over the OS mapping
@@ -89,11 +87,14 @@ def system_name(names, triple):
             if override and comp.startswith(name):
                 return override
 
-    # Find the first component that classifies as an OS. A specific
-    # (non-Generic) name wins immediately. A "Generic" match means the
-    # component is a recognized OS with no CMake equivalent.
+    # Triple::normalize preserves a recognized OS in the canonical OS slot
+    # before trying the other components. An OS-like vendor or suffix must
+    # not override it (e.g. arm64e-freebsd-macosx15.0).
+    os_parts = parts[2:3] + parts[:2] + parts[3:]
+    # A "Generic" match means the component is a recognized OS with no
+    # CMake equivalent.
     found_generic_os = False
-    for comp in parts:
+    for comp in os_parts:
         matched = False
         for name, cmake_name in names.os:
             if comp.startswith(name):

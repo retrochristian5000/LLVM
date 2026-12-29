@@ -14,6 +14,12 @@ on:
       - 'clang/cmake/caches/3-stage-base.cmake'
       - 'compiler-rt/cmake/Modules/CheckAssemblerFlag.cmake'
       - 'llvm/cmake/modules/AddLLVM.cmake'
+      - 'llvm/cmake/modules/LLVMExternalProjectUtils.cmake'
+      - 'cmake/Modules/GetTripleCMakeSystemName.cmake'
+      - 'llvm/utils/get_triple_system_name.py'
+      - 'llvm/include/llvm/TargetParser/TripleName.def'
+      - 'llvm/test/tools/TargetParser/get_triple_system_name_test.py'
+      - 'compiler-rt/cmake/tests/bsd-darwin-runtime-isolation.py'
       - 'compiler-rt/cmake/tests/modern-cmake-invocation.py'
       - 'compiler-rt/cmake/tests/arm-implicit-it-isolation.py'
       - 'compiler-rt/cmake/Modules/CompilerRTDarwinUtils.cmake'
@@ -46,3 +52,7 @@ jobs:
         run: python3 compiler-rt/cmake/tests/darwin-tool-invocation.py
       - name: Exercise modern CMake host, assembler, lit and runtime link calls
         run: python3 compiler-rt/cmake/tests/modern-cmake-invocation.py
+      - name: Preserve canonical target OS and separate FreeBSD from Darwin
+        run: |
+          python3 llvm/test/tools/TargetParser/get_triple_system_name_test.py
+          python3 compiler-rt/cmake/tests/bsd-darwin-runtime-isolation.py
