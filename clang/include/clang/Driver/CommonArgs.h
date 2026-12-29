@@ -19,6 +19,8 @@
 #include "llvm/Option/Arg.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/Support/CodeGen.h"
+#include <cstddef>
+#include <utility>
 
 namespace clang {
 namespace driver {
@@ -42,7 +44,8 @@ void addPathIfExists(const Driver &D, const Twine &Path,
 
 void AddLinkerInputs(const ToolChain &TC, const InputInfoList &Inputs,
                      const llvm::opt::ArgList &Args,
-                     llvm::opt::ArgStringList &CmdArgs, const JobAction &JA);
+                     llvm::opt::ArgStringList &CmdArgs, const JobAction &JA,
+                     std::pair<size_t, size_t> *FileListRange = nullptr);
 
 const char *getLDMOption(const llvm::Triple &T, const llvm::opt::ArgList &Args);
 

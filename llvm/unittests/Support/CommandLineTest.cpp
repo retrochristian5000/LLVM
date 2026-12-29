@@ -920,6 +920,39 @@ TEST(CommandLineTest, ArgumentLimit) {
   EXPECT_TRUE(llvm::sys::commandLineFitsWithinSystemLimits("cl", args2.data()));
 }
 
+#if HAVE_UNISTD_H && HAVE_SETENV && defined(_SC_ARG_MAX) && !defined(_WIN32)
+#  if GTEST_HAS_DEATH_TEST
+TEST(CommandLineTest, ArgumentLimitUnixPointers) {
+  // Empty arguments still occupy the pointer table and one terminating byte.
+  std::vector<StringRef> Args(32768, "");
+  EXPECT_FALSE(sys::commandLineFitsWithinSystemLimits("clang", Args));
+}
+
+TEST(CommandLineTest, ArgumentLimitUnixEnvironment) {
+  const long ArgMax = sysconf(_SC_ARG_MAX);
+  if (ArgMax < 65536 || ArgMax > 8 * 1024 * 1024)
+    GTEST_SKIP();
+
+  // Confine environment changes to the test subprocess. A 32 KiB command
+  // should fit normally, but not after nearly all ARG_MAX is consumed by envp.
+  ASSERT_EXIT(
+      {
+        std::string Pad(16384, 'x');
+        for (long I = 0; I < (ArgMax - 16384) / 16384; ++I) {
+          std::string Name = "WHP_LLVM_ARGMAX_TEST_" + std::to_string(I);
+          if (setenv(Name.c_str(), Pad.c_str(), 1) != 0)
+            _exit(2);
+        }
+        std::string Arg(32768, 'a');
+        _exit(sys::commandLineFitsWithinSystemLimits("clang", Arg.c_str())
+                  ? 1
+                  : 0);
+      },
+      testing::ExitedWithCode(0), "");
+}
+#  endif
+#endif
+
 TEST(CommandLineTest, ArgumentLimitWindows) {
   Triple processTriple(sys::getProcessTriple());
   if (!processTriple.isOSWindows() ||

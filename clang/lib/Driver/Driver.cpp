@@ -2346,14 +2346,22 @@ void Driver::setUpResponseFiles(Compilation &C, Command &Cmd) {
   // capacity if the tool does not support response files, there is a chance/
   // that things will just work without a response file, so we silently just
   // skip it.
-  if (Cmd.getResponseFileSupport().ResponseKind ==
-          ResponseFileSupport::RF_None ||
-      llvm::sys::commandLineFitsWithinSystemLimits(Cmd.getExecutable(),
-                                                   Cmd.getArguments()))
+  if (Cmd.getResponseFileSupport().ResponseKind == ResponseFileSupport::RF_None)
+    return;
+
+  ArrayRef<const char *> Args = Cmd.getArguments();
+  SmallVector<const char *, 128> FullArgs;
+  if (const char *PrependArg = Cmd.getPrependArg()) {
+    FullArgs.push_back(PrependArg);
+    FullArgs.append(Args.begin(), Args.end());
+    Args = FullArgs;
+  }
+  if (llvm::sys::commandLineFitsWithinSystemLimits(Cmd.getExecutable(), Args))
     return;
 
   std::string TmpName = GetTemporaryPath("response", "txt");
-  Cmd.setResponseFile(C.addTempFile(C.getArgs().MakeArgString(TmpName)));
+  if (!TmpName.empty())
+    Cmd.setResponseFile(C.addTempFile(C.getArgs().MakeArgString(TmpName)));
 }
 
 #if LLVM_ON_UNIX
@@ -2408,6 +2416,8 @@ int Driver::ExecuteCompilation(
   // Set up response file names for each command, if necessary.
   for (auto &Job : C.getJobs())
     setUpResponseFiles(C, Job);
+  if (Diags.hasErrorOccurred())
+    return 1;
 
   C.ExecuteJobs(C.getJobs(), FailingCommands);
 

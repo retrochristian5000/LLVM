@@ -1,0 +1,68 @@
+name: WHP long Clang command lines
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'llvm/lib/Support/Unix/Program.inc'
+      - 'llvm/unittests/Support/CommandLineTest.cpp'
+      - 'clang/include/clang/Driver/**'
+      - 'clang/lib/Driver/**'
+      - 'clang/unittests/Driver/ToolChainTest.cpp'
+      - '.github/workflows/long-command-line.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  support:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            llvm
+            cmake
+            third-party
+      - name: Build Support tests
+        run: |
+          cmake -S llvm -B build -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_TARGETS_TO_BUILD=AArch64 -DLLVM_INCLUDE_TESTS=ON \
+            -DLLVM_BUILD_TOOLS=OFF -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF
+          cmake --build build --target SupportTests --parallel 3
+      - name: Verify command and environment budgets
+        run: |
+          test_exe="$(find build -name SupportTests -type f -print)"
+          test -x "$test_exe"
+          "$test_exe" --gtest_filter='CommandLineTest.ArgumentLimit*'
+  driver:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            llvm
+            clang
+            cmake
+            third-party
+      - name: Build Clang driver tests
+        run: |
+          cmake -S llvm -B build -DCMAKE_BUILD_TYPE=Release \
+            -DLLVM_ENABLE_PROJECTS=clang -DLLVM_TARGETS_TO_BUILD=AArch64 \
+            -DLLVM_INCLUDE_TESTS=ON -DLLVM_INCLUDE_EXAMPLES=OFF \
+            -DLLVM_INCLUDE_BENCHMARKS=OFF -DCLANG_INCLUDE_TESTS=ON
+          cmake --build build --target ClangDriverTests --parallel 3
+      - name: Verify full response and legacy Darwin filelist arguments
+        run: |
+          test_exe="$(find build -name ClangDriverTests -type f -print)"
+          test -x "$test_exe"
+          "$test_exe" --gtest_filter='ToolChainTest.ResponseFilePreservesDispatchAndLegacyFileListOrder'

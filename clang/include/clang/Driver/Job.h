@@ -136,7 +136,8 @@ class Command {
 
   /// The input file list in case we need to emit a file list instead of a
   /// proper response file
-  llvm::opt::ArgStringList InputFileList;
+  size_t InputFileStart = 0;
+  size_t InputFileCount = 0;
 
   /// String storage if we need to create a new argument to specify a response
   /// file
@@ -228,8 +229,9 @@ public:
 
   /// Set an input file list, necessary if you specified an RF_FileList response
   /// file support.
-  void setInputFileList(llvm::opt::ArgStringList List) {
-    InputFileList = std::move(List);
+  void setInputFileList(size_t Start, size_t Count) {
+    InputFileStart = Start;
+    InputFileCount = Count;
   }
 
   /// Sets the environment to be used by the new process.
@@ -243,11 +245,13 @@ public:
 
   void replaceArguments(llvm::opt::ArgStringList List) {
     Arguments = std::move(List);
+    InputFileStart = InputFileCount = 0;
   }
 
   void replaceExecutable(const char *Exe) { Executable = Exe; }
 
   const char *getExecutable() const { return Executable; }
+  const char *getPrependArg() const { return PrependArg; }
 
   const llvm::opt::ArgStringList &getArguments() const { return Arguments; }
 

@@ -649,7 +649,7 @@ void darwin::Linker::ConstructJob(Compilation &C, const JobAction &JA,
   // input files in a separate file, shortening the command line. To this end,
   // build a list of input file names that can be passed via a file with the
   // -filelist linker option.
-  llvm::opt::ArgStringList InputFileList;
+  std::pair<size_t, size_t> InputFileRange{};
 
   // The logic here is derived from gcc's behavior; most of which
   // comes from specs (starting with link_command). Consult gcc for
@@ -775,23 +775,7 @@ void darwin::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 
   Args.AddAllArgs(CmdArgs, options::OPT_L);
 
-  AddLinkerInputs(getToolChain(), Inputs, Args, CmdArgs, JA);
-  // Build the input file for -filelist (list of linker input files) in case we
-  // need it later
-  for (const auto &II : Inputs) {
-    if (!II.isFilename()) {
-      // This is a linker input argument.
-      // We cannot mix input arguments and file names in a -filelist input, thus
-      // we prematurely stop our list (remaining files shall be passed as
-      // arguments).
-      if (InputFileList.size() > 0)
-        break;
-
-      continue;
-    }
-
-    InputFileList.push_back(II.getFilename());
-  }
+  AddLinkerInputs(getToolChain(), Inputs, Args, CmdArgs, JA, &InputFileRange);
 
   // Additional linker set-up and flags for Fortran. This is required in order
   // to generate executables.
@@ -945,7 +929,8 @@ void darwin::Linker::ConstructJob(Compilation &C, const JobAction &JA,
 
   std::unique_ptr<Command> Cmd = std::make_unique<Command>(
       JA, *this, ResponseSupport, Exec, CmdArgs, Inputs, Output);
-  Cmd->setInputFileList(std::move(InputFileList));
+  if (ResponseSupport.ResponseKind == ResponseFileSupport::RF_FileList)
+    Cmd->setInputFileList(InputFileRange.first, InputFileRange.second);
   C.addCommand(std::move(Cmd));
 }
 

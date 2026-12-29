@@ -28,6 +28,8 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/raw_ostream.h"
+#include <algorithm>
+#include <cstring>
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/resource.h>
@@ -37,6 +39,7 @@
 #endif
 #ifdef HAVE_POSIX_SPAWN
 #include <spawn.h>
+#endif
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -52,7 +55,6 @@
 extern char **environ;
 #else
 #include <crt_externs.h> // _NSGetEnviron
-#endif
 #endif
 
 using namespace llvm;
@@ -557,40 +559,47 @@ llvm::sys::writeFileWithEncoding(StringRef FileName, StringRef Contents,
 
 bool llvm::sys::commandLineFitsWithinSystemLimits(StringRef Program,
                                                   ArrayRef<StringRef> Args) {
-  static long ArgMax = sysconf(_SC_ARG_MAX);
-  // POSIX requires that _POSIX_ARG_MAX is 4096, which is the lowest possible
-  // value for ARG_MAX on a POSIX compliant system.
-  static long ArgMin = _POSIX_ARG_MAX;
+  // Linux may change ARG_MAX when the stack limit changes. An indeterminate
+  // limit also does not mean unlimited: use the POSIX guaranteed minimum.
+  const long ArgMax = sysconf(_SC_ARG_MAX);
+  const size_t SystemMax = ArgMax > 0 ? size_t(ArgMax) : size_t(_POSIX_ARG_MAX);
+  size_t Remaining = SystemMax;
 
-  // This the same baseline used by xargs.
-  long EffectiveArgMax = 128 * 1024;
-
-  if (EffectiveArgMax > ArgMax)
-    EffectiveArgMax = ArgMax;
-  else if (EffectiveArgMax < ArgMin)
-    EffectiveArgMax = ArgMin;
-
-  // System says no practical limit.
-  if (ArgMax == -1)
+  // Account for terminating NULs and the argv/envp pointer tables. Subtract
+  // instead of accumulating lengths that could overflow size_t.
+  auto Consume = [](size_t &Budget, size_t Length) {
+    if (Length >= Budget || Budget - Length <= sizeof(char *))
+      return false;
+    Budget -= Length + 1 + sizeof(char *);
     return true;
+  };
 
-  // Conservatively account for space required by environment variables.
-  long HalfArgMax = EffectiveArgMax / 2;
+#if USE_NSGETENVIRON
+  // Darwin dylibs must use _NSGetEnviron rather than referencing environ.
+  char **Env = *_NSGetEnviron();
+#else
+  char **Env = environ;
+#endif
+  if (Env)
+    for (; *Env; ++Env)
+      if (!Consume(Remaining, std::strlen(*Env)))
+        return false;
 
-  size_t ArgLength = Program.size() + 1;
+  // Retain the existing conservative xargs-style threshold. Reserve extra
+  // space for the executable path, vector terminators, alignment and kernel
+  // metadata, but do not assume unused environment space is always available.
+  constexpr size_t Headroom = 2048;
+  if (Remaining <= Headroom)
+    return false;
+  Remaining = std::min(Remaining - Headroom,
+                       std::min(SystemMax, size_t(128 * 1024)) / 2);
+
+  if (!Consume(Remaining, Program.size()))
+    return false;
   for (StringRef Arg : Args) {
-    // Ensure that we do not exceed the MAX_ARG_STRLEN constant on Linux, which
-    // does not have a constant unlike what the man pages would have you
-    // believe. Since this limit is pretty high, perform the check
-    // unconditionally rather than trying to be aggressive and limiting it to
-    // Linux only.
-    if (Arg.size() >= (32 * 4096))
+    // Conservatively enforce Linux's minimum MAX_ARG_STRLEN as before.
+    if (Arg.size() >= 32 * 4096 || !Consume(Remaining, Arg.size()))
       return false;
-
-    ArgLength += Arg.size() + 1;
-    if (ArgLength > size_t(HalfArgMax)) {
-      return false;
-    }
   }
 
   return true;

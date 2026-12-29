@@ -494,7 +494,8 @@ void tools::addDirectoryList(const ArgList &Args, ArgStringList &CmdArgs,
 
 void tools::AddLinkerInputs(const ToolChain &TC, const InputInfoList &Inputs,
                             const ArgList &Args, ArgStringList &CmdArgs,
-                            const JobAction &JA) {
+                            const JobAction &JA,
+                            std::pair<size_t, size_t> *FileListRange) {
   const Driver &D = TC.getDriver();
 
   // Add extra linker input arguments which are not treated as inputs
@@ -521,6 +522,16 @@ void tools::AddLinkerInputs(const ToolChain &TC, const InputInfoList &Inputs,
 
     // Add filenames immediately.
     if (II.isFilename()) {
+      // ld64's legacy -filelist represents a contiguous run of file inputs.
+      // Record their argument positions, not text matches elsewhere in argv.
+      // A newline cannot be represented in a newline-delimited file list.
+      if (FileListRange &&
+          StringRef(II.getFilename()).find_first_of("\r\n") == StringRef::npos) {
+        if (FileListRange->second == 0)
+          *FileListRange = {CmdArgs.size(), 1};
+        else if (FileListRange->first + FileListRange->second == CmdArgs.size())
+          ++FileListRange->second;
+      }
       CmdArgs.push_back(II.getFilename());
       continue;
     }

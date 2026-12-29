@@ -593,6 +593,48 @@ TEST(ToolChainTest, CommandOutput) {
   EXPECT_EQ("a.out", ExeFile);
 }
 
+TEST(ToolChainTest, ResponseFilePreservesDispatchAndLegacyFileListOrder) {
+  DiagnosticOptions DiagOpts;
+  IntrusiveRefCntPtr<DiagnosticIDs> DiagID = DiagnosticIDs::create();
+  struct TestDiagnosticConsumer : public DiagnosticConsumer {};
+  DiagnosticsEngine Diags(DiagID, DiagOpts, new TestDiagnosticConsumer);
+  auto VFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+
+  Driver D("/bin/clang", "x86_64-apple-darwin", Diags, "clang", VFS);
+  D.setCheckInputsExist(false);
+  D.setPrependArg("clang");
+  std::unique_ptr<Compilation> Compile(
+      D.BuildCompilation({"clang", "-c", "foo.cpp"}));
+  ASSERT_TRUE(Compile);
+  ASSERT_FALSE(Compile->getJobs().getJobs().empty());
+  auto &CC1 = *Compile->getJobs().getJobs().front();
+  CC1.setResponseFile("args.rsp");
+  std::string Printed;
+  llvm::raw_string_ostream OS(Printed);
+  CC1.Print(OS, "\n", true);
+  EXPECT_THAT(Printed, testing::HasSubstr("\"clang\" \"@args.rsp\""));
+  EXPECT_THAT(Printed, testing::HasSubstr("Arguments passed via response file:"));
+
+  // The force-load value and the final repeated object are not in the first
+  // contiguous run. When response files are needed, both must remain in argv.
+  std::unique_ptr<Compilation> Link(D.BuildCompilation(
+      {"clang", "-fuse-ld=ld", "-mlinker-version=704", "-nostdlib",
+       "-Wl,-force_load,one.o",
+       "one.o", "two.o", "-lfoo", "one.o"}));
+  ASSERT_TRUE(Link);
+  ASSERT_FALSE(Link->getJobs().getJobs().empty());
+  auto &LD = *Link->getJobs().getJobs().back();
+  ASSERT_EQ(LD.getResponseFileSupport().ResponseKind,
+            ResponseFileSupport::RF_FileList);
+  LD.setResponseFile("files.txt");
+  Printed.clear();
+  LD.Print(OS, "\n", true);
+  EXPECT_THAT(Printed, testing::HasSubstr(
+      "\"-force_load\" \"one.o\" \"-filelist\" \"files.txt\" \"-lfoo\" \"one.o\""));
+  EXPECT_THAT(Printed, testing::HasSubstr(
+      "Arguments passed via response file:\none.o\ntwo.o\n (end of response file)"));
+}
+
 TEST(ToolChainTest, PostCallback) {
   DiagnosticOptions DiagOpts;
   IntrusiveRefCntPtr<DiagnosticIDs> DiagID = DiagnosticIDs::create();

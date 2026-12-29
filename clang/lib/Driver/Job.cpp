@@ -17,7 +17,6 @@
 #include "llvm/ADT/SmallVector.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/ADT/StringRef.h"
-#include "llvm/ADT/StringSet.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Config/llvm-config.h"
 #include "llvm/Support/CrashRecoveryContext.h"
@@ -119,7 +118,8 @@ static bool skipArgs(const char *Flag, bool HaveCrashVFS, int &SkipNum,
 void Command::writeResponseFile(raw_ostream &OS) const {
   // In a file list, we only write the set of inputs to the response file
   if (ResponseSupport.ResponseKind == ResponseFileSupport::RF_FileList) {
-    for (const auto *Arg : InputFileList) {
+    for (const auto *Arg : ArrayRef<const char *>(Arguments).slice(
+             InputFileStart, InputFileCount)) {
       OS << Arg << '\n';
     }
     return;
@@ -144,33 +144,29 @@ void Command::writeResponseFile(raw_ostream &OS) const {
 
 void Command::buildArgvForResponseFile(
     llvm::SmallVectorImpl<const char *> &Out) const {
-  // When not a file list, all arguments are sent to the response file.
-  // This leaves us to set the argv to a single parameter, requesting the tool
-  // to read the response file.
+  Out.push_back(Executable);
+  // For a multicall driver, dispatch must happen before response expansion.
+  if (PrependArg)
+    Out.push_back(PrependArg);
+
   if (ResponseSupport.ResponseKind != ResponseFileSupport::RF_FileList) {
-    Out.push_back(Executable);
     Out.push_back(ResponseFileFlag.c_str());
     return;
   }
 
-  llvm::StringSet<> Inputs(llvm::from_range, InputFileList);
-  Out.push_back(Executable);
-
-  if (PrependArg)
-    Out.push_back(PrependArg);
-
-  // In a file list, build args vector ignoring parameters that will go in the
-  // response file (elements of the InputFileList vector)
-  bool FirstInput = true;
-  for (const auto *Arg : Arguments) {
-    if (Inputs.count(Arg) == 0) {
-      Out.push_back(Arg);
-    } else if (FirstInput) {
-      FirstInput = false;
-      Out.push_back(ResponseSupport.ResponseFlag);
-      Out.push_back(ResponseFile);
-    }
+  // Preserve every argument outside the recorded contiguous range, even
+  // if its spelling happens to match one of the file list entries.
+  ArrayRef<const char *> Args(Arguments);
+  if (InputFileCount == 0) {
+    Out.append(Args.begin(), Args.end());
+    return;
   }
+  auto Before = Args.take_front(InputFileStart);
+  auto After = Args.drop_front(InputFileStart + InputFileCount);
+  Out.append(Before.begin(), Before.end());
+  Out.push_back(ResponseSupport.ResponseFlag);
+  Out.push_back(ResponseFile);
+  Out.append(After.begin(), After.end());
 }
 
 /// Rewrite relative include-like flag paths to absolute ones.
