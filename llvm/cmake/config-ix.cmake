@@ -217,6 +217,17 @@ if(LLVM_ENABLE_ZSTD)
   endif()
 endif()
 
+# Record the actual library variant, not just the user's preference.  A
+# static-only zstd installation can be selected even without LLVM_USE_STATIC_ZSTD.
+set(LLVM_ZSTD_TARGET "")
+if(LLVM_ENABLE_ZSTD)
+  if(TARGET zstd::libzstd_shared AND NOT LLVM_USE_STATIC_ZSTD)
+    set(LLVM_ZSTD_TARGET zstd::libzstd_shared)
+  else()
+    set(LLVM_ZSTD_TARGET zstd::libzstd_static)
+  endif()
+endif()
+
 if(LLVM_ENABLE_LIBXML2)
   if(LLVM_ENABLE_LIBXML2 STREQUAL FORCE_ON)
     find_package(LibXml2 REQUIRED)

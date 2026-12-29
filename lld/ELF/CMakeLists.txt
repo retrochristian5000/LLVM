@@ -7,14 +7,14 @@ if(LLVM_ENABLE_ZLIB)
 endif()
 
 if(LLVM_ENABLE_ZSTD)
-  if(TARGET zstd::libzstd_shared AND NOT LLVM_USE_STATIC_ZSTD)
+  # Older standalone LLVM packages do not export the chosen zstd variant.
+  if(DEFINED LLVM_ZSTD_TARGET)
+    set(zstd_target "${LLVM_ZSTD_TARGET}")
+  elseif(TARGET zstd::libzstd_shared AND NOT LLVM_USE_STATIC_ZSTD)
     set(zstd_target zstd::libzstd_shared)
   else()
     set(zstd_target zstd::libzstd_static)
   endif()
-endif()
-
-if(LLVM_ENABLE_ZSTD)
   list(APPEND imported_libs ${zstd_target})
 endif()
 

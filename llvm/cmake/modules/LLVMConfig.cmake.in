@@ -71,15 +71,27 @@ set(LLVM_ENABLE_THREADS @LLVM_ENABLE_THREADS@)
 
 set(LLVM_ENABLE_UNWIND_TABLES @LLVM_ENABLE_UNWIND_TABLES@)
 
+include(CMakeFindDependencyMacro)
+
 set(LLVM_ENABLE_ZLIB @LLVM_ENABLE_ZLIB@)
 if(LLVM_ENABLE_ZLIB)
-  set(ZLIB_ROOT @ZLIB_ROOT@)
-  find_package(ZLIB)
+  if(NOT DEFINED ZLIB_ROOT AND NOT DEFINED ENV{ZLIB_ROOT})
+    set(ZLIB_ROOT "@ZLIB_ROOT@")
+  endif()
+  find_dependency(ZLIB)
 endif()
 
 set(LLVM_ENABLE_ZSTD @LLVM_ENABLE_ZSTD@)
+set(LLVM_USE_STATIC_ZSTD @LLVM_USE_STATIC_ZSTD@)
+set(LLVM_ZSTD_TARGET "@LLVM_ZSTD_TARGET@")
 if(LLVM_ENABLE_ZSTD)
-  find_package(zstd)
+  find_dependency(zstd)
+  if(NOT TARGET "${LLVM_ZSTD_TARGET}")
+    set(LLVM_FOUND FALSE)
+    set(LLVM_NOT_FOUND_MESSAGE
+      "LLVM was built with ${LLVM_ZSTD_TARGET}, but that zstd library variant was not found")
+    return()
+  endif()
 endif()
 
 set(LLVM_ENABLE_LIBXML2 @LLVM_ENABLE_LIBXML2@)

@@ -42,7 +42,16 @@ config.test_source_root = os.path.dirname(__file__)
 config.test_exec_root = os.path.join(config.lld_obj_root, "test")
 
 llvm_config.use_default_substitutions()
-llvm_config.use_lld()
+lld_tools = []
+if enabled_backends & {"ELF", "MinGW"}:
+    lld_tools.append("ld.lld")
+if "COFF" in enabled_backends:
+    lld_tools.append("lld-link")
+if "MachO" in enabled_backends:
+    lld_tools.append("ld64.lld")
+if "wasm" in enabled_backends:
+    lld_tools.append("wasm-ld")
+llvm_config.use_lld(tools=lld_tools)
 config.substitutions.append(("%llvm_src_root", config.llvm_src_root))
 
 tool_patterns = [

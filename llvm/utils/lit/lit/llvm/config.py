@@ -828,7 +828,10 @@ class LLVMConfig:
             (" %clang-cl ", '''\"*** invalid substitution, use '%clang_cl'. ***\"''')
         )
 
-    def use_lld(self, additional_tool_dirs=[], required=True, use_installed=False):
+    def use_lld(
+        self, additional_tool_dirs=[], required=True, use_installed=False,
+        tools=("ld.lld", "lld-link", "ld64.lld", "wasm-ld"),
+    ):
         """Configure the test suite to be able to invoke lld.
 
         Sets up some environment variables important to lld, locates a
@@ -867,36 +870,17 @@ class LLVMConfig:
 
         # Discover the LLD executables to use.
 
-        ld_lld = self.use_llvm_tool(
-            "ld.lld", required=required, search_paths=paths, use_installed=use_installed
-        )
-        lld_link = self.use_llvm_tool(
-            "lld-link",
-            required=required,
-            search_paths=paths,
-            use_installed=use_installed,
-        )
-        ld64_lld = self.use_llvm_tool(
-            "ld64.lld",
-            required=required,
-            search_paths=paths,
-            use_installed=use_installed,
-        )
-        wasm_ld = self.use_llvm_tool(
-            "wasm-ld",
-            required=required,
-            search_paths=paths,
-            use_installed=use_installed,
-        )
-
-        was_found = ld_lld and lld_link and ld64_lld and wasm_ld
-
         lld_tools = [
-            ("ld.lld", ld_lld),
-            ("lld-link", lld_link),
-            ("ld64.lld", ld64_lld),
-            ("wasm-ld", wasm_ld),
+            (
+                name,
+                self.use_llvm_tool(
+                    name, required=required, search_paths=paths,
+                    use_installed=use_installed,
+                ),
+            )
+            for name in tools
         ]
+        was_found = all(path for _, path in lld_tools)
 
         tool_substitutions = []
         for name, path in lld_tools:

@@ -1,0 +1,27 @@
+name: LLD dependency handoff
+on:
+  push:
+    paths:
+      - 'lld/**'
+      - 'llvm/cmake/config-ix.cmake'
+      - 'llvm/cmake/modules/LLVMConfig.cmake.in'
+      - 'llvm/lib/Support/CMakeLists.txt'
+      - 'llvm/utils/lit/lit/llvm/config.py'
+      - 'llvm/cmake/tests/check-lld-dependencies.py'
+      - '.github/workflows/whp-lld-dependencies.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependency-handoff:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - run: python3 llvm/cmake/tests/check-lld-dependencies.py
