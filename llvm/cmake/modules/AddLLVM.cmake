@@ -919,7 +919,8 @@ function(llvm_add_library name)
   if(ARG_STATIC AND LLVM_TOUCH_STATIC_LIBRARIES)
     add_custom_command(TARGET ${name}
       POST_BUILD
-      COMMAND touch ${LLVM_LIBRARY_DIR}/${CMAKE_STATIC_LIBRARY_PREFIX}${name}${CMAKE_STATIC_LIBRARY_SUFFIX}
+      COMMAND "${CMAKE_COMMAND}" -E touch_nocreate "$<TARGET_FILE:${name}>"
+      VERBATIM
       )
   endif()
 endfunction()

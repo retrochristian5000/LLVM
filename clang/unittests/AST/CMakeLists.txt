@@ -56,16 +56,5 @@ add_clang_unittest(ASTTests
   TargetParser
   )
 
-# Keep the declaration-list regression runnable without compiling the
-# combined AllClangUnitTests binary and its unrelated test sources.
-add_distinct_clang_unittest(StoredDeclsListTests
-  StoredDeclsListTest.cpp
-  CLANG_LIBS
-  clangAST
-  clangBasic
-  clangFrontend
-  clangTooling
-  LLVM_COMPONENTS
-  Support
-  TargetParser
-  )
+# Keep this independent target in its own source-inventory directory.
+add_subdirectory(StoredDeclsList)

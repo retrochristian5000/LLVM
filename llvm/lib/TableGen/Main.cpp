@@ -83,10 +83,14 @@ static int reportError(const char *ProgName, Twine Msg) {
   return 1;
 }
 
-// Quote horizontal whitespace in Make-style depfile paths.
+// Quote Make-style depfile paths just as the compiler does.
 static void printDepfilePath(raw_ostream &OS, StringRef Path) {
   for (size_t I = 0, E = Path.size(); I != E; ++I) {
-    if (Path[I] == ' ' || Path[I] == '\t') {
+    if (Path[I] == '#')
+      OS << '\\';
+    else if (Path[I] == '$')
+      OS << '$';
+    else if (Path[I] == ' ' || Path[I] == '\t') {
       OS << '\\';
       for (size_t J = I; J > 0 && Path[J - 1] == '\\'; --J)
         OS << '\\';

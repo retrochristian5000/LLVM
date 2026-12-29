@@ -1,0 +1,33 @@
+name: LLVM Ninja file handoffs
+
+on:
+  push:
+    paths:
+      - 'llvm/cmake/modules/AddLLVM.cmake'
+      - 'llvm/cmake/modules/TableGen.cmake'
+      - 'llvm/lib/TableGen/Main.cpp'
+      - 'llvm/test/TableGen/depfile-special.td'
+      - 'clang/unittests/AST/**'
+      - 'llvm/cmake/tests/check-ninja-file-handoffs.py'
+      - '.github/workflows/whp-ninja-file-handoffs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  file-handoffs:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - name: Check real CMake and Ninja incremental behavior
+        run: |
+          python3 -m venv "$RUNNER_TEMP/whp-ninja-tools"
+          . "$RUNNER_TEMP/whp-ninja-tools/bin/activate"
+          python -m pip install cmake==3.31.6 ninja==1.13.2
+          python llvm/cmake/tests/check-ninja-file-handoffs.py

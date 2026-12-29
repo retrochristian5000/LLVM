@@ -4,7 +4,7 @@ on:
   push:
     paths:
       - 'clang/include/clang/AST/DeclContextInternals.h'
-      - 'clang/unittests/AST/StoredDeclsListTest.cpp'
+      - 'clang/unittests/AST/StoredDeclsList/**'
       - 'clang/unittests/AST/CMakeLists.txt'
       - 'clang/include/clang/ScalableStaticAnalysis/Analyses/**'
       - 'clang/lib/ScalableStaticAnalysis/Analyses/**'

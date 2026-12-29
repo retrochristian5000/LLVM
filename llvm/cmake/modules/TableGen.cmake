@@ -160,6 +160,7 @@ function(tablegen project ofn)
     DEPENDS ${tablegen_depends}
     ${LLVM_TABLEGEN_JOB_POOL}
     COMMENT "Building ${ofn}..."
+    VERBATIM
     )
 
   # `make clean' must remove all those generated files:
