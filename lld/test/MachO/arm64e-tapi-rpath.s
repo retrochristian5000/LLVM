@@ -30,6 +30,32 @@
 # RUN:   | FileCheck %s --check-prefix=STRICT
 # STRICT: undefined symbol: _arm_only
 #
+## Library-level compatibility must not authorize symbols from another
+## platform. Keep compatible ARM64 exports on the same platform and
+## reject an iOS-only symbol even if it has the exact ARM64e architecture.
+# RUN: %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -u _mac_arm64 -u _mac_arm64e %t/platform-symbols.tbd -o %t/mac.dylib
+# RUN: not %no-arg-lld -arch arm64e -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -u _ios_arm64 -u _ios_arm64e %t/platform-symbols.tbd -o %t/bad-mac.dylib 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=IOS-ONLY
+# RUN: not env LD_DYLIB_CPU_SUBTYPES_MUST_MATCH=1 %no-arg-lld -arch arm64e \
+# RUN:   -platform_version macos 13.0 13.0 -dylib -u _ios_arm64e \
+# RUN:   %t/platform-symbols.tbd -o %t/strict-ios.dylib 2>&1 | FileCheck %s --check-prefix=IOS-EXACT
+# RUN: %no-arg-lld -arch arm64e -platform_version ios 15.0 15.0 \
+# RUN:   -dylib -u _ios_arm64 -u _ios_arm64e %t/platform-symbols.tbd -o %t/ios.dylib
+# RUN: not %no-arg-lld -arch arm64e -platform_version ios 15.0 15.0 \
+# RUN:   -dylib -u _mac_arm64 -u _mac_arm64e %t/platform-symbols.tbd -o %t/bad-ios.dylib 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=MAC-ONLY
+# RUN: not %no-arg-lld -arch arm64 -platform_version macos 13.0 13.0 \
+# RUN:   -dylib -u _ios_arm64 %t/platform-symbols.tbd -o %t/bad-arm64.dylib 2>&1 \
+# RUN:   | FileCheck %s --check-prefix=IOS-PLAIN
+# IOS-ONLY-DAG: undefined symbol: _ios_arm64
+# IOS-ONLY-DAG: undefined symbol: _ios_arm64e
+# IOS-EXACT: undefined symbol: _ios_arm64e
+# MAC-ONLY-DAG: undefined symbol: _mac_arm64
+# MAC-ONLY-DAG: undefined symbol: _mac_arm64e
+# IOS-PLAIN: undefined symbol: _ios_arm64
+#
 #--- client.s
 .text
 .globl _caller
@@ -103,4 +129,20 @@ exports:
     symbols: [ _arm_only ]
   - targets: [ arm64e-macos ]
     symbols: [ _auth_only ]
+...
+
+#--- platform-symbols.tbd
+--- !tapi-tbd
+tbd-version: 4
+targets: [ arm64-macos, arm64e-macos, arm64-ios, arm64e-ios ]
+install-name: '@rpath/libplatform_symbols.dylib'
+exports:
+  - targets: [ arm64-macos ]
+    symbols: [ _mac_arm64 ]
+  - targets: [ arm64e-macos ]
+    symbols: [ _mac_arm64e ]
+  - targets: [ arm64-ios ]
+    symbols: [ _ios_arm64 ]
+  - targets: [ arm64e-ios ]
+    symbols: [ _ios_arm64e ]
 ...

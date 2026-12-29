@@ -25,6 +25,7 @@
 #include "llvm/Support/Path.h"
 #include "llvm/Support/raw_ostream.h"
 #include "llvm/TargetParser/Triple.h"
+#include "llvm/TextAPI/Platform.h"
 
 using namespace lld;
 using namespace lld::macho;
@@ -167,6 +168,21 @@ void BitcodeCompiler::add(BitcodeFile &f) {
     if (arch == AK_arm64 && bitcodeTriple.isArm64e()) {
       error(toString(&f) +
             ": arm64e bitcode is incompatible with an arm64 output");
+      return;
+    }
+    // An architecture match does not make iOS, macOS, Catalyst or
+    // simulator bitcode interchangeable. Reject an explicitly different
+    // platform before optimization or ThinLTO index publication. Generic
+    // Darwin and bare-metal Apple Mach-O triples have no named platform;
+    // keep the existing architecture/ABI checks for those inputs.
+    const PlatformType inputPlatform = mapToPlatformType(bitcodeTriple);
+    if (inputPlatform != PLATFORM_UNKNOWN &&
+        config->platform() != PLATFORM_UNKNOWN &&
+        inputPlatform != config->platform()) {
+      error(toString(&f) + ": bitcode platform " +
+            getPlatformName(inputPlatform) +
+            " is incompatible with target platform " +
+            getPlatformName(config->platform()));
       return;
     }
   }

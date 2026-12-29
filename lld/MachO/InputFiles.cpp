@@ -2183,10 +2183,13 @@ DylibFile::DylibFile(const InterfaceFile &interface, DylibFile *umbrella,
     message(toString(this));
   inputFiles.insert(this);
 
-  if (!is_contained(skipPlatformChecks, installName) &&
-      !isTargetPlatformArchCompatible(interface.targets(),
-                                      config->platformInfo.target) &&
-      !skipPlatformCheckForCatalyst(interface, explicitlyLinked)) {
+  const bool skipPlatform = is_contained(skipPlatformChecks, installName);
+  const bool hasCompatibleTarget =
+      isTargetPlatformArchCompatible(interface.targets(), linkTarget);
+  const bool catalystFallback =
+      !hasCompatibleTarget &&
+      skipPlatformCheckForCatalyst(interface, explicitlyLinked);
+  if (!skipPlatform && !hasCompatibleTarget && !catalystFallback) {
     error(toString(this) + " is incompatible with " +
           std::string(config->platformInfo.target));
     return;
@@ -2218,8 +2221,23 @@ DylibFile::DylibFile(const InterfaceFile &interface, DylibFile *umbrella,
   std::vector<const llvm::MachO::Symbol *> normalSymbols;
   normalSymbols.reserve(interface.symbolsCount());
   for (const auto *symbol : interface.symbols()) {
-    if (!isArchABICompatible(symbol->getArchitectures(), config->arch()))
+    if (linkTarget.Arch == AK_arm64 || linkTarget.Arch == AK_arm64e) {
+      // A mixed-platform TBD may admit the library but not every export.
+      // Keep ordinary arm64 imports compatible on the selected platform;
+      // do not import iOS-only symbols into macOS (or vice versa).
+      if (skipPlatform) {
+        if (!isArchABICompatible(symbol->getArchitectures(), linkTarget.Arch))
+          continue;
+      } else if (!isTargetPlatformArchCompatible(symbol->targets(), linkTarget) &&
+                 !(catalystFallback &&
+                   isTargetPlatformArchCompatible(
+                       symbol->targets(),
+                       MachO::Target(linkTarget.Arch, PLATFORM_MACOS)))) {
+        continue;
+      }
+    } else if (!isArchABICompatible(symbol->getArchitectures(), linkTarget.Arch)) {
       continue;
+    }
     if (handleLDSymbol(symbol->getName()))
       continue;
 
@@ -2235,7 +2253,8 @@ DylibFile::DylibFile(const InterfaceFile &interface, DylibFile *umbrella,
   llvm::sort(normalSymbols,
              [](auto *l, auto *r) { return l->getName() < r->getName(); });
 
-  // TODO(compnerd) filter out symbols based on the target platform
+  // TODO(compnerd) filter out symbols based on the target platform for
+  // architectures other than arm64 and arm64e.
   for (const auto *symbol : normalSymbols) {
     switch (symbol->getKind()) {
     case EncodeKind::GlobalSymbol:
