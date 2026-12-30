@@ -29,11 +29,13 @@
 #include "llvm/Support/StringSaver.h"
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <fcntl.h>
 #include <signal.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <thread>
 #if HAVE_UNISTD_H
 #include <unistd.h>
 #endif
@@ -136,8 +138,6 @@ static bool RedirectIO_PS(const std::string *Path, int FD, std::string *ErrMsg,
   return false;
 }
 #endif
-
-static void TimeOutHandler(int Sig) {}
 
 static void SetMemoryLimits(unsigned size) {
   struct rlimit r;
@@ -390,58 +390,56 @@ static ProcessInfo WaitForProgram(const ProcessInfo &PI,
                                   std::string *ErrMsg,
                                   std::optional<ProcessStatistics> *ProcStat,
                                   bool Polling, int &Signal) {
-  struct sigaction Act, Old;
   assert(PI.Pid && "invalid pid to wait on, process not started?");
   if (ProcStat)
     ProcStat->reset();
 
-  const pid_t ChildPid = PI.Pid;
-  const bool WaitUntilTerminates = !SecondsToWait;
-  const bool HasTimeout = SecondsToWait && *SecondsToWait > 0;
-  const int WaitPidOptions = SecondsToWait && *SecondsToWait == 0 ? WNOHANG : 0;
-  if (HasTimeout) {
-    // Install a timeout handler. The handler need not do anything except
-    // interrupt the wait. A non-blocking wait must not change SIGALRM.
-    memset(&Act, 0, sizeof(Act));
-    Act.sa_handler = TimeOutHandler;
-    sigemptyset(&Act.sa_mask);
-    if (sigaction(SIGALRM, &Act, &Old) == -1) {
-      MakeErrMsg(ErrMsg, "Cannot install child timeout handler");
-      ProcessInfo Result;
-      Result.ReturnCode = -1;
-      return Result;
-    }
-    // FIXME The alarm signal may be delivered to another thread.
-    alarm(*SecondsToWait);
-  }
-  auto RestoreTimeout = scope_exit([&] {
-    if (HasTimeout) {
-      alarm(0);
-      sigaction(SIGALRM, &Old, nullptr);
-    }
-  });
-
-  // Parent process: Wait for the child process to terminate.
   int status = 0;
   ProcessInfo WaitResult;
 #ifndef __Fuchsia__
+  const pid_t ChildPid = PI.Pid;
   rusage Info;
+  using Clock = std::chrono::steady_clock;
+  const bool HasTimeout = SecondsToWait && *SecondsToWait > 0;
+  const int WaitPidOptions = SecondsToWait ? WNOHANG : 0;
+  const auto Deadline = HasTimeout
+                            ? Clock::now() + std::chrono::seconds(*SecondsToWait)
+                            : Clock::time_point::max();
+  auto Delay = std::chrono::milliseconds(1);
 
-  do {
+  // SIGALRM and alarm() are process-wide, so an unrelated signal could
+  // interrupt wait4() and look like a timeout, or another thread could receive
+  // our alarm. Use an independent monotonic deadline for each timed wait.
+  // Untimed waits still block in wait4(); zero-duration waits never sleep.
+  for (;;) {
     WaitResult.Pid = sys::wait4(ChildPid, &status, WaitPidOptions, &Info);
-  } while (WaitUntilTerminates && WaitResult.Pid == -1 && errno == EINTR);
-#endif
+    if (WaitResult.Pid == ChildPid)
+      break;
+    if (WaitResult.Pid < 0) {
+      if (errno == EINTR) {
+        if (SecondsToWait && *SecondsToWait == 0)
+          return ProcessInfo();
+        // An interruption is not a timeout and does not authorize killing
+        // any process. Retry to establish the actual child state.
+        continue;
+      }
+      MakeErrMsg(ErrMsg, "Error waiting for child process");
+      WaitResult.ReturnCode = -1;
+      return WaitResult;
+    }
 
-  if (WaitResult.Pid != ChildPid) {
-    if (WaitResult.Pid == 0)
+    if (!HasTimeout)
       return WaitResult;
 
-    if (errno == EINTR && (Polling || WaitPidOptions == WNOHANG))
-      return WaitResult;
+    const auto Now = Clock::now();
+    if (Now >= Deadline) {
+      if (Polling)
+        return ProcessInfo();
 
-    if (errno == EINTR && HasTimeout) {
-      // Reap only the child we timed out, not another subprocess that has
-      // finished while this wait was in progress.
+      // The last wait confirmed this child was still running. Terminate and
+      // reap only that PID. A deliberate timeout must not be reported as an
+      // externally delivered crash signal.
+      WaitResult.Pid = -1;
       if (kill(ChildPid, SIGKILL) == -1 && errno != ESRCH) {
         MakeErrMsg(ErrMsg, "Could not terminate timed-out child");
       } else {
@@ -455,12 +453,19 @@ static ProcessInfo WaitForProgram(const ProcessInfo &PI,
           MakeErrMsg(ErrMsg, "Child timed out", 0);
       }
       WaitResult.ReturnCode = -2;
-    } else {
-      MakeErrMsg(ErrMsg, "Error waiting for child process");
-      WaitResult.ReturnCode = -1;
+      return WaitResult;
     }
-    return WaitResult;
+
+    // Start with a short delay for quickly exiting tools and bound the wake
+    // frequency for long-running commands. Never sleep past the deadline.
+    std::this_thread::sleep_for(
+        std::min(std::chrono::duration_cast<Clock::duration>(Delay),
+                 Deadline - Now));
+    Delay = std::min(Delay * 2, std::chrono::milliseconds(20));
   }
+#else
+  return WaitResult;
+#endif
 
 #ifndef __Fuchsia__
   if (ProcStat) {

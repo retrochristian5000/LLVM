@@ -1,0 +1,27 @@
+name: WHP Unix process timeouts
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'llvm/lib/Support/Unix/Program.inc'
+      - 'llvm/cmake/tests/check-unix-program-timeout.py'
+      - '.github/workflows/unix-program-timeout.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-waits:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          sparse-checkout: |
+            llvm/lib/Support/Unix
+            llvm/cmake/tests
+      - name: Exercise native child waits and independent deadlines
+        run: python3 llvm/cmake/tests/check-unix-program-timeout.py

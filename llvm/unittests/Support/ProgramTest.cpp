@@ -26,6 +26,9 @@ extern char **environ;
 
 #if defined(LLVM_ON_UNIX)
 #include <signal.h>
+#if defined(__APPLE__) || defined(__linux__)
+#include <pthread.h>
+#endif
 #include <sys/resource.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -399,6 +402,42 @@ TEST_F(ProgramEnvTest, ExecuteAndWaitReportsChildSignalSeparately) {
   EXPECT_FALSE(FailedToExecute);
   EXPECT_TRUE(Error.empty());
   EXPECT_EQ(0, Signal);
+}
+#endif
+
+#if defined(__APPLE__) || defined(__linux__)
+TEST_F(ProgramEnvTest, TimedWaitDoesNotKillOnUnrelatedSignal) {
+  struct sigaction Action{}, Old{};
+  Action.sa_handler = +[](int) {};
+  sigemptyset(&Action.sa_mask);
+  ASSERT_EQ(0, sigaction(SIGUSR1, &Action, &Old));
+
+  ProcessInfo PI;
+  PI.Pid = fork();
+  if (PI.Pid == 0) {
+    struct timespec Delay{0, 400000000};
+    nanosleep(&Delay, nullptr);
+    _exit(7);
+  }
+  if (PI.Pid < 0) {
+    sigaction(SIGUSR1, &Old, nullptr);
+    FAIL() << "fork failed";
+  }
+
+  pthread_t WaitingThread = pthread_self();
+  std::thread Interrupt([&] {
+    for (int I = 0; I < 3; ++I) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(40));
+      pthread_kill(WaitingThread, SIGUSR1);
+    }
+  });
+  std::string Error;
+  auto Result = Wait(PI, 2, &Error);
+  Interrupt.join();
+  EXPECT_EQ(0, sigaction(SIGUSR1, &Old, nullptr));
+  EXPECT_EQ(PI.Pid, Result.Pid);
+  EXPECT_EQ(7, Result.ReturnCode) << Error;
+  EXPECT_TRUE(Error.empty());
 }
 #endif
 

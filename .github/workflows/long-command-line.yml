@@ -5,6 +5,7 @@ on:
     paths: &paths
       - 'llvm/lib/Support/Unix/Program.inc'
       - 'llvm/unittests/Support/CommandLineTest.cpp'
+      - 'llvm/unittests/Support/ProgramTest.cpp'
       - 'clang/include/clang/Driver/**'
       - 'clang/lib/Driver/**'
       - 'clang/unittests/Driver/ToolChainTest.cpp'
@@ -41,7 +42,7 @@ jobs:
         run: |
           test_exe="$(find build -name SupportTests -type f -print)"
           test -x "$test_exe"
-          "$test_exe" --gtest_filter='CommandLineTest.ArgumentLimit*'
+          "$test_exe" --gtest_filter='CommandLineTest.ArgumentLimit*:ProgramEnvTest.TimedWaitDoesNotKillOnUnrelatedSignal:ProgramEnvTest.TestExecuteAndWaitTimeout:ProgramEnvTest.TestExecuteNoWaitTimeoutPolling:ProgramEnvTest.ExecuteAndWaitReportsChildSignalSeparately'
   driver:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
