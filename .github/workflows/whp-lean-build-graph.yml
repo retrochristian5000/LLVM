@@ -1,0 +1,26 @@
+name: WHP LLVM build profiles
+on:
+  push:
+    paths:
+      - 'llvm/cmake/modules/WHPLeanTools.cmake'
+      - 'llvm/cmake/tests/check-whp-lean-*'
+      - 'llvm/tools/**/CMakeLists.txt'
+      - 'clang/tools/**/CMakeLists.txt'
+      - '.github/workflows/whp-lean-build-graph.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  profiles:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 1
+      - run: cmake -P llvm/cmake/tests/check-whp-lean-tools.cmake
+      - run: python3 llvm/cmake/tests/check-whp-lean-graph.py
