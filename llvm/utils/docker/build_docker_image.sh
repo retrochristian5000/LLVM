@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 #===- llvm/utils/docker/build_docker_image.sh ----------------------------===//
 #
 # Part of the LLVM Project, under the Apache License v2.0 with LLVM Exceptions.

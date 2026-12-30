@@ -7,6 +7,10 @@ on:
       - 'llvm/cmake/config-ix.cmake'
       - 'llvm/cmake/modules/GetHostTriple.cmake'
       - 'llvm/cmake/config.guess.zsh'
+      - 'llvm/utils/release/build-docs.sh'
+      - 'llvm/utils/release/export.sh'
+      - 'llvm/utils/docker/build_docker_image.sh'
+      - 'llvm/cmake/tests/check-public-shell-shebangs.py'
       - 'llvm/cmake/config.guess'
       - 'runtimes/CMakeLists.txt'
       - 'llvm/cmake/tests/check-native-macos-host-inference.py'
@@ -33,5 +37,7 @@ jobs:
         run: cmake -P llvm/cmake/tests/check-native-macos-default-triple.cmake
       - name: Preserve the selected Mach-O host ABI in runtime projects
         run: python3 llvm/cmake/tests/check-native-macos-host-inference.py
+      - name: Exercise PATH-selected maintenance and Zsh entrypoints
+        run: python3 llvm/cmake/tests/check-public-shell-shebangs.py
       - name: Accept equivalent native SDK selectors and physical paths
         run: python3 llvm/cmake/tests/check-native-macos-sdk-equivalence.py
