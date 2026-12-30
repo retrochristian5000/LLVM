@@ -31,6 +31,7 @@ on:
       - 'lld/test/MachO/lto-arm64-macho-triple-abi.ll'
       - 'llvm/test/ThinLTO/AArch64/darwin-arm64e-abi-mix.ll'
       - 'llvm/lib/Target/AArch64/AArch64Processors.td'
+      - 'llvm/lib/Target/AArch64/CMakeLists.txt'
       - 'llvm/test/ThinLTO/AArch64/apple-a18-pro-tune-inline.ll'
       - 'lld/MachO/InputFiles.cpp'
       - 'lld/MachO/ICF.cpp'

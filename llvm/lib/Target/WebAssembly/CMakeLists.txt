@@ -17,9 +17,9 @@ tablegen(LLVM WebAssemblyGenSubtargetInfo.inc -gen-subtarget)
 set(LLVM_TARGET_DEFINITIONS WebAssemblyGISel.td)
 tablegen(LLVM WebAssemblyGenGlobalISel.inc -gen-global-isel -gisel-extended-llt)
 tablegen(LLVM WebAssemblyGenPreLegalizeGICombiner.inc -gen-global-isel-combiner
-              -combiners="WebAssemblyPreLegalizerCombiner")
+              "-combiners=WebAssemblyPreLegalizerCombiner")
 tablegen(LLVM WebAssemblyGenPostLegalizeGICombiner.inc -gen-global-isel-combiner
-              -combiners="WebAssemblyPostLegalizerCombiner")
+              "-combiners=WebAssemblyPostLegalizerCombiner")
 
 add_public_tablegen_target(WebAssemblyCommonTableGen)
 

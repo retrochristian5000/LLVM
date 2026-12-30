@@ -11,7 +11,7 @@ tablegen(LLVM SPIRVGenRegisterInfo.inc -gen-register-info)
 tablegen(LLVM SPIRVGenSubtargetInfo.inc -gen-subtarget)
 tablegen(LLVM SPIRVGenTables.inc -gen-searchable-tables)
 tablegen(LLVM SPIRVGenPreLegalizeGICombiner.inc -gen-global-isel-combiner
-              -combiners="SPIRVPreLegalizerCombiner")
+              "-combiners=SPIRVPreLegalizerCombiner")
 
 add_public_tablegen_target(SPIRVCommonTableGen)
 

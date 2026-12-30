@@ -22,11 +22,11 @@ tablegen(LLVM RISCVGenSDNodeInfo.inc -gen-sd-node-info)
 set(LLVM_TARGET_DEFINITIONS RISCVGISel.td)
 tablegen(LLVM RISCVGenGlobalISel.inc -gen-global-isel)
 tablegen(LLVM RISCVGenO0PreLegalizeGICombiner.inc -gen-global-isel-combiner
-              -combiners="RISCVO0PreLegalizerCombiner")
+              "-combiners=RISCVO0PreLegalizerCombiner")
 tablegen(LLVM RISCVGenPreLegalizeGICombiner.inc -gen-global-isel-combiner
-              -combiners="RISCVPreLegalizerCombiner")
+              "-combiners=RISCVPreLegalizerCombiner")
 tablegen(LLVM RISCVGenPostLegalizeGICombiner.inc -gen-global-isel-combiner
-              -combiners="RISCVPostLegalizerCombiner")
+              "-combiners=RISCVPostLegalizerCombiner")
 
 add_public_tablegen_target(RISCVCommonTableGen)
 

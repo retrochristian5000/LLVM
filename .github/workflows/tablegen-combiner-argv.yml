@@ -1,0 +1,45 @@
+name: TableGen combiner command boundary
+
+on:
+  push:
+    paths:
+      - 'llvm/cmake/modules/TableGen.cmake'
+      - 'llvm/lib/Target/*/CMakeLists.txt'
+      - 'llvm/utils/TableGen/test-cmake-combiner-argv.py'
+      - '.github/workflows/tablegen-combiner-argv.yml'
+  pull_request:
+    paths:
+      - 'llvm/cmake/modules/TableGen.cmake'
+      - 'llvm/lib/Target/*/CMakeLists.txt'
+      - 'llvm/utils/TableGen/test-cmake-combiner-argv.py'
+      - '.github/workflows/tablegen-combiner-argv.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  argv:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Verify exact combiner argv through CMake and Ninja
+        run: python3 llvm/utils/TableGen/test-cmake-combiner-argv.py
+
+  generate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Configure focused TableGen build
+        run: |
+          cmake -S llvm -B build-combiners -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            '-DLLVM_TARGETS_TO_BUILD=AArch64;AMDGPU;Mips;RISCV;SPIRV;WebAssembly;X86' \
+            -DLLVM_INCLUDE_TESTS=OFF
+      - name: Generate actual combiner code for all affected backends
+        run: |
+          python3 llvm/utils/TableGen/test-cmake-combiner-argv.py --list-targets > combiner-targets.txt
+          xargs ninja -C build-combiners < combiner-targets.txt
