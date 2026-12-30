@@ -14,6 +14,7 @@ on:
       - 'llvm/cmake/config.guess'
       - 'runtimes/CMakeLists.txt'
       - 'llvm/cmake/tests/check-native-macos-host-inference.py'
+      - 'llvm/cmake/tests/check-cross-host-triple.py'
       - 'llvm/cmake/modules/CheckNativeMacOSTriple.cmake'
       - 'llvm/cmake/tests/check-native-macos-default-triple.cmake'
       - 'llvm/cmake/tests/check-native-macos-sdk-equivalence.py'
@@ -37,6 +38,8 @@ jobs:
         run: cmake -P llvm/cmake/tests/check-native-macos-default-triple.cmake
       - name: Preserve the selected Mach-O host ABI in runtime projects
         run: python3 llvm/cmake/tests/check-native-macos-host-inference.py
+      - name: Verify MinGW executable architecture independently of build host
+        run: python3 llvm/cmake/tests/check-cross-host-triple.py
       - name: Exercise PATH-selected maintenance and Zsh entrypoints
         run: python3 llvm/cmake/tests/check-public-shell-shebangs.py
       - name: Accept equivalent native SDK selectors and physical paths

@@ -30,6 +30,7 @@ jobs:
           sparse-checkout: |
             llvm
             cmake
+            libc
             third-party
       - name: Build Support tests
         run: |
@@ -54,6 +55,7 @@ jobs:
             llvm
             clang
             cmake
+            libc
             third-party
       - name: Build Clang driver tests
         run: |

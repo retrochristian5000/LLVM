@@ -25,6 +25,7 @@ jobs:
           sparse-checkout: |
             llvm
             cmake
+            libc
             third-party
       - name: Build LLVM Support tests
         run: |

@@ -18,7 +18,7 @@ cmake = shutil.which("cmake")
 assert cmake
 
 with tempfile.TemporaryDirectory(prefix="whp-macos-sdk-equivalence-") as td:
-    root = Path(td)
+    root = Path(td).resolve()
     active = root / "MacOSX26.0.sdk"
     older = root / "MacOSX15.0.sdk"
     ios = root / "iPhoneOS26.0.sdk"
