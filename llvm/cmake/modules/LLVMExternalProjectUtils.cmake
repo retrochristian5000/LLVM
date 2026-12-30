@@ -26,7 +26,11 @@ function(llvm_ExternalProject_BuildCmd out_var target bin_dir stamp_dir)
       string(PREPEND tool_args "-- ")
       separate_arguments(tool_args UNIX_COMMAND "${tool_args}")
     endif()
-    set(${out_var} ${CMAKE_COMMAND} --build ${bin_dir} --target ${target}
+    set(target_args "")
+    if(NOT "${target}" STREQUAL "")
+      set(target_args --target "${target}")
+    endif()
+    set(${out_var} ${CMAKE_COMMAND} --build "${bin_dir}" ${target_args}
                                     --config ${ARG_CONFIGURATION} ${tool_args} PARENT_SCOPE)
   endif()
 endfunction()
@@ -405,11 +409,14 @@ function(llvm_ExternalProject_Add name source_dir)
     set(verbose -DCMAKE_VERBOSE_MAKEFILE=ON)
   endif()
 
-  if(CMAKE_GENERATOR MATCHES "Make")
-    # Use the same FileLock for Unix Makefiles to serialize the main build with
-    # EXTRA_TARGETS. This prevents concurrent make invocations from corrupting
-    # shared artifacts in BINARY_DIR.
-    llvm_ExternalProject_BuildCmd(build_cmd "" ${BINARY_DIR} ${STAMP_DIR})
+  # Use the same command policy for the main build and EXTRA_TARGETS.
+  # Makefiles retain their jobserver/FileLock behavior. In Ninja builds
+  # ExternalProject's implicit build command ignores LLVM's tool arguments,
+  # so a requested -j limit must be forwarded explicitly to the child.
+  set(build_command_arg "")
+  if(CMAKE_GENERATOR MATCHES "Make" OR
+      NOT "${LLVM_EXTERNAL_PROJECT_BUILD_TOOL_ARGS}" STREQUAL "")
+    llvm_ExternalProject_BuildCmd(build_cmd "" "${BINARY_DIR}" "${STAMP_DIR}")
     set(build_command_arg BUILD_COMMAND ${build_cmd})
   endif()
 
