@@ -1,6 +1,104 @@
 # Returns the host triple.
 # Invokes config.guess
 
+# Resolve a single interpreter and exercise the dialect it will use. A path
+# under /bin is not proof that its capabilities match the build's selection.
+function(_llvm_config_guess_shell requested output)
+  if(IS_ABSOLUTE "${requested}")
+    set(shell "${requested}")
+  elseif("${requested}" MATCHES "/")
+    get_filename_component(shell "${requested}" ABSOLUTE)
+  else()
+    unset(_llvm_guess_program CACHE)
+    find_program(_llvm_guess_program NAMES "${requested}" NO_CMAKE_FIND_ROOT_PATH)
+    set(shell "${_llvm_guess_program}")
+    unset(_llvm_guess_program CACHE)
+  endif()
+  if(NOT shell OR NOT EXISTS "${shell}" OR IS_DIRECTORY "${shell}")
+    set(${output} "" PARENT_SCOPE)
+    return()
+  endif()
+  set(clean_env "${CMAKE_COMMAND}" -E env
+    --unset=ENV --unset=BASH_ENV --unset=ZDOTDIR
+    --unset=POSIXLY_CORRECT --unset=SHELLOPTS --unset=BASHOPTS)
+  execute_process(COMMAND ${clean_env} "${shell}" -f -c [=[
+if test -n "${ZSH_VERSION:-}"; then
+  printf zsh
+elif test -n "${BASH_VERSION:-}"; then
+  printf bash
+else
+  printf posix
+fi
+]=]
+    RESULT_VARIABLE status OUTPUT_VARIABLE dialect ERROR_QUIET TIMEOUT 10)
+  if(NOT status STREQUAL "0")
+    set(${output} "" PARENT_SCOPE)
+    return()
+  endif()
+  set(probe_command "${shell}")
+  if(dialect STREQUAL "zsh")
+    list(APPEND probe_command --emulate sh -f)
+    set(command "${shell}" -f
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../config.guess.zsh")
+  elseif(dialect STREQUAL "bash")
+    list(APPEND probe_command --posix)
+    set(command ${probe_command})
+  elseif(dialect STREQUAL "posix")
+    set(command "${shell}")
+  else()
+    set(${output} "" PARENT_SCOPE)
+    return()
+  endif()
+  execute_process(COMMAND ${clean_env} ${probe_command} -c
+    [=[words="one two"; set -- $words; test "$#" = 2 && test "$1" = one && test "$2" = two && printf llvm-posix-shell-ok]=]
+    RESULT_VARIABLE status OUTPUT_VARIABLE marker ERROR_QUIET TIMEOUT 10)
+  if(NOT status STREQUAL "0" OR NOT marker STREQUAL "llvm-posix-shell-ok")
+    set(${output} "" PARENT_SCOPE)
+    return()
+  endif()
+  set(${output} "${command}" PARENT_SCOPE)
+endfunction()
+
+function(_llvm_select_config_guess_shell output)
+  set(requested "${LLVM_CONFIG_GUESS_SHELL}")
+  if(NOT requested AND CMAKE_HOST_APPLE AND
+      "$ENV{WHP_BUILD_FRONTEND_KIND}" STREQUAL "zsh")
+    set(requested "$ENV{WHP_BUILD_FRONTEND_SHELL}")
+  endif()
+  if(NOT requested)
+    set(requested "$ENV{WHP_BUILD_BASH}")
+  endif()
+  if(NOT requested)
+    set(requested "${CMAKE_WHP_BUILD_SHELL_EFFECTIVE}")
+  endif()
+  if(NOT requested)
+    set(requested "$ENV{CONFIG_SHELL}")
+  endif()
+  if(requested)
+    _llvm_config_guess_shell("${requested}" selected)
+    if(NOT selected)
+      message(FATAL_ERROR "Selected LLVM config.guess shell is not usable: ${requested}")
+    endif()
+    set(${output} "${selected}" PARENT_SCOPE)
+    return()
+  endif()
+  if(CMAKE_HOST_APPLE)
+    set(candidates zsh bash /bin/zsh /bin/sh)
+  elseif(CMAKE_HOST_UNIX AND NOT MSYS)
+    set(candidates /bin/sh sh)
+  else()
+    set(candidates sh)
+  endif()
+  foreach(candidate IN LISTS candidates)
+    _llvm_config_guess_shell("${candidate}" selected)
+    if(selected)
+      set(${output} "${selected}" PARENT_SCOPE)
+      return()
+    endif()
+  endforeach()
+  message(FATAL_ERROR "No usable POSIX interpreter for LLVM config.guess")
+endfunction()
+
 function( get_host_triple var )
   if( MSVC OR CMAKE_CXX_SIMULATE_ID STREQUAL "MSVC")
     if( CMAKE_C_COMPILER_ARCHITECTURE_ID MATCHES "ARM64.*" )
@@ -46,19 +144,9 @@ function( get_host_triple var )
       message(WARNING "unable to determine host target triple")
     else()
       set(config_guess "${LLVM_MAIN_SRC_DIR}/cmake/config.guess")
-      # Pick the dialect before config.guess is parsed. Apple's sh can
-      # dispatch to different implementations; use native Zsh in explicit
-      # sh emulation without consulting PATH or changing system symlinks.
-      # Other Unix systems retain their system POSIX shell; MSYS retains
-      # its own PATH-based POSIX interpreter.
-      if(CMAKE_HOST_APPLE AND EXISTS "/bin/zsh")
-        set(config_guess_shell /bin/zsh -f
-          "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/../config.guess.zsh")
-      elseif(CMAKE_HOST_UNIX AND EXISTS "/bin/sh" AND NOT MSYS)
-        set(config_guess_shell /bin/sh)
-      else()
-        set(config_guess_shell sh)
-      endif()
+      # Honor the actual build interpreter and keep platform fallbacks
+      # independent from any broken shell symlink on PATH.
+      _llvm_select_config_guess_shell(config_guess_shell)
       execute_process(COMMAND "${CMAKE_COMMAND}" -E env
         --unset=ENV --unset=BASH_ENV --unset=ZDOTDIR
         --unset=POSIXLY_CORRECT --unset=SHELLOPTS --unset=BASHOPTS

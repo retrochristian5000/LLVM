@@ -59,6 +59,9 @@ with tempfile.TemporaryDirectory(prefix="whp native host ") as tmp:
     poison.write_text("#!/bin/sh\nexit 89\n")
     poison.chmod(0o755)
     env = dict(os.environ, PATH=str(root) + os.pathsep + os.environ["PATH"])
+    for key in ("WHP_BUILD_FRONTEND_KIND", "WHP_BUILD_FRONTEND_SHELL",
+                "WHP_BUILD_BASH", "CONFIG_SHELL"):
+        env.pop(key, None)
     hook = root / "startup hook"
     hook.write_text("exit 81\n")
     (root / ".zshenv").write_text("exit 83\n")
@@ -82,6 +85,51 @@ with tempfile.TemporaryDirectory(prefix="whp native host ") as tmp:
                                 text=True, env=env)
         assert result.returncode == 0, (arch, result.stderr)
         assert f"result={expected}\n" in result.stdout, (arch, cross, forwarded, result)
+
+    # A selected Homebrew/managed Bash must supersede the fixed /bin/zsh
+    # path, preserve POSIX behavior and accept paths containing spaces.
+    bash = shutil.which("bash")
+    selected = root / "selected bash"
+    shutil.copy(bash, selected)
+    guess.write_text(
+        '#!/bin/sh\n'
+        '[ -n "${BASH_VERSION:-}" ] && shopt -oq posix || exit 85\n'
+        '[ -z "${ENV:-}${BASH_ENV:-}" ] || exit 86\n'
+        'printf "aarch64-apple-darwin25.0.0\\n"\n')
+    script.write_text(
+        "cmake_minimum_required(VERSION 3.20)\n"
+        f'set(LLVM_MAIN_SRC_DIR "{root}")\n'
+        f'include("{modules}/GetHostTriple.cmake")\n'
+        'set(CMAKE_HOST_APPLE TRUE)\nset(CMAKE_HOST_UNIX TRUE)\n'
+        'set(CMAKE_SYSTEM_NAME Darwin)\nset(CMAKE_OSX_ARCHITECTURES arm64e)\n'
+        'get_host_triple(result)\nmessage(STATUS "result=${result}")\n')
+    for setting, arguments in (
+        ({"WHP_BUILD_BASH": str(selected)}, []),
+        ({"CONFIG_SHELL": str(selected)}, []),
+        ({}, [f"-DLLVM_CONFIG_GUESS_SHELL={selected}"]),
+    ):
+        result = subprocess.run([cmake, *arguments, "-P", str(script)],
+                                env=dict(env, **setting), capture_output=True, text=True)
+        assert result.returncode == 0 and "result=arm64e-apple-darwin25.0.0" in result.stdout, result
+    invalid = root / "not a shell"
+    invalid.write_text("#!/bin/sh\nexit 0\n")
+    invalid.chmod(0o755)
+    result = subprocess.run([cmake, "-P", str(script)],
+                            env=dict(env, WHP_BUILD_BASH=str(invalid)),
+                            capture_output=True, text=True)
+    assert result.returncode != 0 and "Selected LLVM config.guess shell is not usable" in result.stderr, result
+    # Explicitly selected native Zsh is also respected, including a custom path.
+    if zsh.is_file():
+        selected_zsh = root / "selected zsh"
+        shutil.copy(zsh, selected_zsh)
+        guess.write_text('#!/bin/sh\n[ -n "${ZSH_VERSION:-}" ] || exit 87\n'
+                         'printf "aarch64-apple-darwin25.0.0\\n"\n')
+        result = subprocess.run([cmake, "-P", str(script)],
+                                env=dict(env, WHP_BUILD_FRONTEND_KIND="zsh",
+                                         WHP_BUILD_FRONTEND_SHELL=str(selected_zsh),
+                                         WHP_BUILD_BASH=str(selected)),
+                                capture_output=True, text=True)
+        assert result.returncode == 0 and "result=arm64e-apple-darwin25.0.0" in result.stdout, result
 
     # Exercise a real explicit POSIX fallback (non-Apple) and reject failed
     # or malformed guesses without silently retrying a different shell.
