@@ -1,4 +1,5 @@
 include(ExternalProject)
+include("${CMAKE_CURRENT_LIST_DIR}/LLVMExternalProjectCacheDefaults.cmake")
 
 # llvm_ExternalProject_BuildCmd(out_var target)
 #   Utility function for constructing command lines for external project targets
@@ -211,13 +212,8 @@ function(llvm_ExternalProject_Add name source_dir)
     Python3_INCLUDE_DIRS
     Python3_RPATH
     )
-  foreach(variable ${DEFAULT_PASSTHROUGH_VARIABLES})
-    get_property(is_value_set CACHE ${variable} PROPERTY VALUE SET)
-    if(${is_value_set})
-      get_property(value CACHE ${variable} PROPERTY VALUE)
-      list(APPEND CMAKE_CACHE_DEFAULT_ARGS "-D${variable}:STRING=${value}")
-    endif()
-  endforeach()
+  set(defaults_script "${CMAKE_CURRENT_BINARY_DIR}/${name}-dependency-defaults.cmake")
+  llvm_external_project_write_defaults("${defaults_script}" ${DEFAULT_PASSTHROUGH_VARIABLES})
 
   # Find all variables that start with a prefix and propagate them through
   get_cmake_property(variableNames VARIABLES)
@@ -428,7 +424,7 @@ function(llvm_ExternalProject_Add name source_dir)
     STAMP_DIR ${STAMP_DIR}
     BINARY_DIR ${BINARY_DIR}
     ${exclude}
-    CMAKE_ARGS ${${nameCanon}_CMAKE_ARGS}
+    CMAKE_ARGS -C "${defaults_script}" ${${nameCanon}_CMAKE_ARGS}
                --no-warn-unused-cli
                ${compiler_args}
                ${verbose}
@@ -460,6 +456,11 @@ function(llvm_ExternalProject_Add name source_dir)
     USES_TERMINAL_INSTALL 1
     LIST_SEPARATOR |
     )
+  ExternalProject_Add_Step(${name} dependency-defaults
+    DEPENDS "${defaults_script}"
+            "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/LLVMExternalProjectCacheDefaults.cmake"
+    DEPENDEES patch
+    DEPENDERS configure)
   if (ARG_FOLDER)
     set_target_properties(
       ${name} ${name}-clobber ${name}-build ${name}-configure

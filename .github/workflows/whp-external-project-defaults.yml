@@ -1,0 +1,26 @@
+name: WHP LLVM inherited dependency paths
+on:
+  push:
+    paths:
+      - 'llvm/cmake/modules/LLVMExternalProjectUtils.cmake'
+      - 'llvm/cmake/modules/LLVMExternalProjectCacheDefaults.cmake'
+      - 'llvm/cmake/tests/check-external-project-defaults.py'
+      - '.github/workflows/whp-external-project-defaults.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  external-defaults:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Refresh inherited directories without overriding child choices
+        run: python3 llvm/cmake/tests/check-external-project-defaults.py
+      - name: Retain nested build job limits
+        run: python3 llvm/cmake/tests/check-external-project-jobs.py
