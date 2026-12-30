@@ -13,7 +13,7 @@
 # (1) test-touch
 #  - Compile and run a small program using newly created libomp library
 #  - Fails if test-touch.c does not compile or if test-touch.c does not run after compilation
-#  - Program dependencies: gcc or g++, grep, bourne shell
+#  - Program dependencies: C/C++ compiler and CMake
 #  - Available for all Unix,Mac,Windows builds.  Not available on Intel(R) MIC Architecture builds.
 # (2) test-relo
 #  - Tests dynamic libraries for position-dependent code (can not have any position dependent code)
@@ -47,11 +47,12 @@ if(NOT LIBOMP_OUTPUT_DIRECTORY)
 endif()
 
 # test-touch
-find_program(LIBOMP_SHELL sh)
 if(WIN32)
-  if(LIBOMP_SHELL)
-    set(libomp_test_touch_targets test-touch-md/.success test-touch-mt/.success)
-  endif()
+  set(libomp_test_touch_targets test-touch-md/.success test-touch-mt/.success)
+  # Native Windows execution needs the built DLL, not a Unix shell.
+  string(REPLACE ";" "\;" libomp_test_path
+    "${LIBOMP_OUTPUT_DIRECTORY};$ENV{PATH}")
+  set(libomp_test_touch_env "PATH=${libomp_test_path}")
   # pick test-touch compiler
   set(libomp_test_touch_compiler ${CMAKE_C_COMPILER})
   # test-touch compilation flags
@@ -61,9 +62,7 @@ if(WIN32)
     libomp_append(libomp_test_touch_ldflags /safeseh)
   endif()
 else() # (Unix based systems, Intel(R) MIC Architecture, and Mac)
-  if(LIBOMP_SHELL)
-    set(libomp_test_touch_targets test-touch-rt/.success)
-  endif()
+  set(libomp_test_touch_targets test-touch-rt/.success)
   # pick test-touch compiler
   if(LIBOMP_USE_STDCPPLIB)
     set(libomp_test_touch_compiler ${CMAKE_CXX_COMPILER})
@@ -110,12 +109,13 @@ macro(libomp_test_touch_recipe test_touch_dir)
   add_custom_command(
     OUTPUT  ${test_touch_dir}/.success ${libomp_test_touch_exe}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${CMAKE_CURRENT_BINARY_DIR}/${test_touch_dir}
-    COMMAND ${CMAKE_COMMAND} -E remove -f ${test_touch_dir}/*
+    COMMAND ${CMAKE_COMMAND} -E rm -f "${test_touch_dir}/.success" "${libomp_test_touch_exe}"
     COMMAND ${libomp_test_touch_compiler} ${libomp_test_touch_out_flags} ${libomp_test_touch_cflags}
       ${LIBOMP_SRC_DIR}/test-touch.c ${libomp_test_touch_ldflags} ${libomp_test_touch_libs}
-    COMMAND ${LIBOMP_SHELL} -c \"${libomp_test_touch_env} ${libomp_test_touch_exe}\"
+    COMMAND ${CMAKE_COMMAND} -E env ${libomp_test_touch_env} "${libomp_test_touch_exe}"
     COMMAND ${CMAKE_COMMAND} -E touch ${test_touch_dir}/.success
     DEPENDS ${libomp_test_touch_dependencies}
+    VERBATIM
   )
 endmacro()
 libomp_append(libomp_test_touch_env "KMP_VERSION=1")

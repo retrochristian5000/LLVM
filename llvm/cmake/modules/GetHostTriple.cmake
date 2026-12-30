@@ -83,10 +83,13 @@ function(_llvm_select_config_guess_shell output)
     return()
   endif()
   if(CMAKE_HOST_APPLE)
-    set(candidates zsh bash /bin/zsh /bin/sh)
+    set(candidates zsh bash /bin/zsh /bin/bash dash ksh sh /bin/sh)
   elseif(CMAKE_HOST_UNIX AND NOT MSYS)
-    set(candidates /bin/sh sh)
+    # Prefer discoverable, capability-tested shells before the host sh
+    # dispatcher. Zsh is invoked in POSIX emulation, not native syntax.
+    set(candidates bash zsh dash ksh sh /bin/sh)
   else()
+    # MSYS needs its own POSIX path translation, not an arbitrary WSL Bash.
     set(candidates sh)
   endif()
   foreach(candidate IN LISTS candidates)

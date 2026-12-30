@@ -1,0 +1,30 @@
+name: WHP LLVM shell fallback order
+on:
+  push:
+    paths:
+      - 'llvm/cmake/modules/GetHostTriple.cmake'
+      - 'flang/CMakeLists.txt'
+      - 'openmp/runtime/cmake/LibompMicroTests.cmake'
+      - 'llvm/cmake/tests/check-shell-fallback-order.py'
+      - '.github/workflows/whp-shell-fallback-order.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  shell-order:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - name: Install Zsh for fallback checks
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zsh
+      - name: Exercise shell priority and actual microtest
+        run: python3 llvm/cmake/tests/check-shell-fallback-order.py
+      - name: Preserve native ABI host inference
+        run: python3 llvm/cmake/tests/check-native-macos-host-inference.py
