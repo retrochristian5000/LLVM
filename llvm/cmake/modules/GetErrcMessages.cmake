@@ -10,9 +10,9 @@ function(get_errc_messages outvar)
         return()
     endif()
 
-    set(errc_test_code ${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CMakeTmp/getErrc.cpp)
+    set(errc_test_code "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/LLVMProbes/getErrc.cpp")
 
-    file(WRITE ${errc_test_code} "
+    file(WRITE "${errc_test_code}" "
         #include <cerrno>
         #include <iostream>
         #include <string>
@@ -31,10 +31,11 @@ function(get_errc_messages outvar)
 
     try_run(errc_exit_code
             errc_compiled
-            ${CMAKE_BINARY_DIR}
-            ${errc_test_code}
+            "${CMAKE_CURRENT_BINARY_DIR}"
+            "${errc_test_code}"
             RUN_OUTPUT_VARIABLE errc_result
             COMPILE_OUTPUT_VARIABLE errc_compile_errors)
+    file(REMOVE "${errc_test_code}")
     if (errc_compiled AND "${errc_exit_code}" STREQUAL "0")
         set(${outvar} ${errc_result} PARENT_SCOPE)
     else()

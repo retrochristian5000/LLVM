@@ -1,5 +1,3 @@
-INCLUDE(CheckCXXSourceRuns)
-
 # Function to check Z3's version
 function(check_z3_version z3_include z3_lib)
   # Get lib path
@@ -16,9 +14,9 @@ function(check_z3_version z3_include z3_lib)
   endif()
 
   # The program that will be executed to print Z3's version.
-  file(WRITE ${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CMakeTmp/testz3.cpp
-       "#include <assert.h>
-        #include <stdio.h> 
+  set(z3_test_code "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/LLVMProbes/testz3.cpp")
+  file(WRITE "${z3_test_code}"
+       "#include <stdio.h>
         #include <z3.h>
         int main(void) {
           unsigned int major, minor, build, rev;
@@ -30,21 +28,22 @@ function(check_z3_version z3_include z3_lib)
   try_run(
     Z3_RETURNCODE
     Z3_COMPILED
-    ${CMAKE_BINARY_DIR}
-    ${CMAKE_BINARY_DIR}${CMAKE_FILES_DIRECTORY}/CMakeTmp/testz3.cpp
-    COMPILE_DEFINITIONS -I"${z3_include}"
+    "${CMAKE_CURRENT_BINARY_DIR}"
+    "${z3_test_code}"
+    CMAKE_FLAGS "-DINCLUDE_DIRECTORIES:STRING=${z3_include}"
     LINK_LIBRARIES ${z3_link_libs}
     COMPILE_OUTPUT_VARIABLE COMPILE_OUTPUT
     RUN_OUTPUT_VARIABLE SRC_OUTPUT
   )
 
-  if(Z3_COMPILED)
-    string(REGEX REPLACE "([0-9]+\\.[0-9]+\\.[0-9]+)" "\\1"
-           z3_version "${SRC_OUTPUT}")
-    set(Z3_VERSION_STRING ${z3_version} PARENT_SCOPE)
+  file(REMOVE "${z3_test_code}")
+
+  if(Z3_COMPILED AND "${Z3_RETURNCODE}" STREQUAL "0" AND
+     SRC_OUTPUT MATCHES "^[0-9]+\\.[0-9]+\\.[0-9]+$")
+    set(Z3_VERSION_STRING "${SRC_OUTPUT}" PARENT_SCOPE)
   else()
     message(NOTICE "${COMPILE_OUTPUT}")
-    message(WARNING "Failed to compile Z3 program that is used to determine library version.")
+    message(WARNING "Failed to compile or run the Z3 library version probe.")
   endif()
 endfunction(check_z3_version)
 
@@ -78,7 +77,7 @@ unset(Z3_VERSION_STRING)
 if(Z3_INCLUDE_DIR AND Z3_LIBRARIES AND NOT CMAKE_CROSSCOMPILING)
   # We do not have the Z3 binary to query for a version. Try to use
   # a small C++ program to detect it via the Z3_get_version() API call.
-  check_z3_version(${Z3_INCLUDE_DIR} ${Z3_LIBRARIES})
+  check_z3_version("${Z3_INCLUDE_DIR}" "${Z3_LIBRARIES}")
 endif()
 
 # If the dynamic check fails, we might be cross compiling: if that's the case,

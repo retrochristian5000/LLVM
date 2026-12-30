@@ -1,0 +1,37 @@
+name: LLVM build probe cleanup
+on:
+  push:
+    paths:
+      - 'llvm/cmake/modules/LLVMCheckArchiveDeterminism.cmake'
+      - 'llvm/cmake/modules/HandleLLVMOptions.cmake'
+      - 'llvm/cmake/modules/FindZ3.cmake'
+      - 'llvm/cmake/modules/GetErrcMessages.cmake'
+      - 'llvm/cmake/tests/check-build-probe-cleanup.py'
+      - '.github/workflows/whp-build-probe-cleanup.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe-cleanup:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            cmake: '3.20.5'
+          - os: ubuntu-24.04
+            cmake: '3.31.6'
+          - os: macos-15
+            cmake: '3.31.6'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          sparse-checkout: llvm/cmake
+      - name: Verify archive and compiler probe cleanup
+        run: |
+          python3 -m venv "$RUNNER_TEMP/llvm-probe-tools"
+          . "$RUNNER_TEMP/llvm-probe-tools/bin/activate"
+          python -m pip install cmake==${{ matrix.cmake }}
+          python llvm/cmake/tests/check-build-probe-cleanup.py
