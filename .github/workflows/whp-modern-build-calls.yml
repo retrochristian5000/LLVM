@@ -1,0 +1,36 @@
+name: LLVM modern build calls
+on:
+  push:
+    paths:
+      - 'llvm/cmake/modules/CrossCompile.cmake'
+      - 'llvm/cmake/modules/UseLibtool.cmake'
+      - 'llvm/cmake/tests/check-native-python-handoff.py'
+      - 'llvm/cmake/tests/check-darwin-libtool-selection.py'
+      - '.github/workflows/whp-modern-build-calls.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native-tools:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            cmake: '3.20.5'
+          - os: ubuntu-24.04
+            cmake: '4.5.2'
+          - os: macos-15
+            cmake: '4.5.2'
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          sparse-checkout: llvm/cmake
+      - name: Verify modern host-tool calls
+        run: |
+          python3 -m venv "$RUNNER_TEMP/llvm-modern-tools"
+          . "$RUNNER_TEMP/llvm-modern-tools/bin/activate"
+          python -m pip install cmake==${{ matrix.cmake }} ninja
+          python llvm/cmake/tests/check-native-python-handoff.py
+          python llvm/cmake/tests/check-darwin-libtool-selection.py

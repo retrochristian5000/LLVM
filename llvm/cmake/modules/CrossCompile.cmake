@@ -79,8 +79,13 @@ function(llvm_create_cross_target project_name target_name toolchain buildtype)
          "-DLLVM_EXTERNAL_${name}_SOURCE_DIR=${LLVM_EXTERNAL_${name}_SOURCE_DIR}")
   endforeach()
 
-  if(PYTHON_EXECUTABLE)
-    set(python_executable_flag "-DPYTHON_EXECUTABLE=${PYTHON_EXECUTABLE}")
+  # Native TableGen and other host tools must use the same admitted Python
+  # interpreter as the parent build. FindPythonInterp's PYTHON_EXECUTABLE
+  # is not consumed by modern LLVM's FindPython3 calls.
+  if(Python3_EXECUTABLE)
+    set(python_executable_flag "-DPython3_EXECUTABLE:FILEPATH=${Python3_EXECUTABLE}")
+  elseif(PYTHON_EXECUTABLE)
+    set(python_executable_flag "-DPython3_EXECUTABLE:FILEPATH=${PYTHON_EXECUTABLE}")
   endif()
 
   add_custom_command(OUTPUT ${${project_name}_${target_name}_BUILD}/CMakeCache.txt
