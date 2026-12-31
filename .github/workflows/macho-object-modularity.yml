@@ -1,0 +1,54 @@
+name: Mach-O object reader modules
+
+on:
+  push:
+    paths:
+      - 'llvm/lib/Object/MachOObjectFile.cpp'
+      - 'llvm/lib/Object/MachOObjectFileInternal.h'
+      - 'llvm/lib/Object/MachODyldInfo.cpp'
+      - 'llvm/lib/Object/MachOChainedFixups.cpp'
+      - 'llvm/lib/Object/CMakeLists.txt'
+      - 'llvm/include/llvm/Object/MachO.h'
+      - '.github/workflows/macho-object-modularity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  object-reader:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          fetch-depth: 1
+      - name: Configure affected LLVM tools
+        run: |
+          cmake -S llvm -B build-macho-reader -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DLLVM_ENABLE_ASSERTIONS=ON \
+            -DLLVM_TARGETS_TO_BUILD='AArch64;X86' -DLLVM_INCLUDE_TESTS=ON \
+            -DLLVM_ENABLE_PROJECTS='' -DLLVM_INCLUDE_BENCHMARKS=OFF
+      - name: Build and link the three object-reader translation units
+        run: |
+          ninja -C build-macho-reader -j2 llvm-objdump llvm-otool yaml2obj \
+            FileCheck split-file not count llvm-config llvm-mc
+          for unit in MachOObjectFile MachODyldInfo MachOChainedFixups; do
+            test -n "$(find build-macho-reader/lib/Object -name "$unit.cpp.o" -print -quit)"
+          done
+      - name: Exercise export, bind, rebase and chained-fixup consumers
+        run: |
+          build-macho-reader/bin/llvm-lit -sv --no-progress-bar \
+            llvm/test/tools/llvm-objdump/MachO/bad-bind.test \
+            llvm/test/tools/llvm-objdump/MachO/bind.test \
+            llvm/test/tools/llvm-objdump/MachO/bind2.test \
+            llvm/test/tools/llvm-objdump/MachO/chained-fixups.test \
+            llvm/test/tools/llvm-objdump/MachO/export-trie-boundary.test \
+            llvm/test/tools/llvm-objdump/MachO/exports-trie-lc.test \
+            llvm/test/tools/llvm-objdump/MachO/exports-trie.test \
+            llvm/test/tools/llvm-objdump/MachO/lazy-bind.test \
+            llvm/test/tools/llvm-objdump/MachO/rebase.test \
+            llvm/test/tools/llvm-objdump/MachO/weak-bind.test \
+            llvm/test/tools/llvm-objdump/MachO/AArch64/macho-arm64-subtypes.test \
+            llvm/test/Object/macho-bind-negative-skip.test \
+            llvm/test/Object/macho-rebase-bind-trailing-opcode-boundary.test
