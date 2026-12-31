@@ -49,6 +49,9 @@ on:
       - 'llvm/lib/BinaryFormat/MachO.cpp'
       - 'llvm/include/llvm/BinaryFormat/MachO.h'
       - 'llvm/tools/llvm-libtool-darwin/llvm-libtool-darwin.cpp'
+      - 'llvm/tools/llvm-libtool-darwin/Opts.td'
+      - 'llvm/test/tools/llvm-libtool-darwin/syslibroot.test'
+      - 'llvm/test/tools/llvm-libtool-darwin/ignored-options.test'
       - 'llvm/test/tools/llvm-libtool-darwin/arm64e-native-bitcode.test'
       - 'llvm/test/tools/llvm-lipo/arm64e-fat-archive.test'
       - 'llvm/tools/llvm-nm/llvm-nm.cpp'
@@ -103,6 +106,11 @@ jobs:
         run: |
           build-arm64e-subtype/bin/llvm-ranlib --version
           build-arm64e-subtype/bin/llvm-lit -v llvm/test/tools/llvm-libtool-darwin/arm64e-native-bitcode.test llvm/test/tools/llvm-lipo/arm64e-fat-archive.test
+          build-arm64e-subtype/bin/llvm-lit -v \
+            llvm/test/tools/llvm-libtool-darwin/syslibroot.test \
+            llvm/test/tools/llvm-libtool-darwin/L-and-l.test \
+            llvm/test/tools/llvm-libtool-darwin/dependency-info.test \
+            llvm/test/tools/llvm-libtool-darwin/ignored-options.test
       - name: Run ARM64e ABI regressions
         if: ${{ !cancelled() && steps.focused_build.outcome == 'success' }}
         run: |

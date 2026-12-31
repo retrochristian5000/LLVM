@@ -21,5 +21,5 @@ def archType : SS<"arch_only", "Specify architecture type for output library">, 
 def libraries : JS<"l", "l<x> searches for the library libx.a in the library search path. If the string 'x'"#
                        " ends with '.o', then the library 'x' is searched for without prepending 'lib' or appending '.a'">, MetaVarName<"<x>">;
 def librarySearchDirs : JS<"L", "L<dir> adds <dir> to the list of directories in which to search for libraries">, MetaVarName<"<dir>">;
-def ignoredSyslibRoot : SS<"syslibroot", "">, Flags<[HelpHidden]>;
+def syslibroot : SS<"syslibroot", "Root for standard library search paths and SDK-relative absolute -L directories">, MetaVarName<"<directory>">;
 def dependencyInfoPath : SS<"dependency_info", "Write an Xcode dependency info file describing the dependencies of the created library">, MetaVarName<"<string>">;

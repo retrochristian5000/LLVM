@@ -84,6 +84,7 @@ static bool NonDeterministicOption;
 static std::string FileList;
 static std::vector<std::string> Libraries;
 static std::vector<std::string> LibrarySearchDirs;
+static std::optional<std::string> Syslibroot;
 static std::string DependencyInfoPath;
 static bool VersionOption;
 static bool NoWarningForNoSymbols;
@@ -103,13 +104,27 @@ struct Config {
   uint32_t ArchCPUSubtype;
 };
 
+// Match Darwin cctools: always root built-in search directories, but
+// only redirect an explicitly supplied absolute -L if that directory exists
+// under the SDK. Relative and external project library paths stay usable.
+static std::string rootSearchDir(StringRef Dir, bool Standard) {
+  if (!Syslibroot || Syslibroot->empty() || !Dir.starts_with("/"))
+    return Dir.str();
+
+  SmallString<128> Rooted(*Syslibroot);
+  sys::path::append(Rooted, Dir.ltrim("/"));
+  if (Standard || sys::fs::is_directory(Rooted))
+    return Rooted.str().str();
+  return Dir.str();
+}
+
 static Expected<std::string> searchForFile(const Twine &FileName) {
   auto FindLib =
-      [FileName](
-          ArrayRef<std::string> SearchDirs) -> std::optional<std::string> {
+      [FileName](ArrayRef<std::string> SearchDirs,
+                 bool Standard) -> std::optional<std::string> {
     for (StringRef Dir : SearchDirs) {
-      SmallString<128> Path;
-      sys::path::append(Path, Dir, FileName);
+      SmallString<128> Path(rootSearchDir(Dir, Standard));
+      sys::path::append(Path, FileName);
 
       if (sys::fs::exists(Path))
         return std::string(Path);
@@ -119,9 +134,10 @@ static Expected<std::string> searchForFile(const Twine &FileName) {
     return std::nullopt;
   };
 
-  std::optional<std::string> Found = FindLib(LibrarySearchDirs);
+  std::optional<std::string> Found =
+      FindLib(LibrarySearchDirs, /*Standard=*/false);
   if (!Found)
-    Found = FindLib(StandardSearchDirs);
+    Found = FindLib(StandardSearchDirs, /*Standard=*/true);
   if (Found)
     return *Found;
 
@@ -672,6 +688,18 @@ static void parseRawArgs(int Argc, char **Argv) {
   InputFiles = Args.getAllArgValues(OPT_INPUT);
   Libraries = Args.getAllArgValues(OPT_libraries);
   LibrarySearchDirs = Args.getAllArgValues(OPT_librarySearchDirs);
+
+  for (const opt::Arg *A : Args.filtered(OPT_syslibroot)) {
+    if (Syslibroot && *Syslibroot != A->getValue()) {
+      llvm::errs() << "error: conflicting -syslibroot options\n";
+      std::exit(1);
+    }
+    Syslibroot = A->getValue();
+  }
+  if (!Syslibroot) {
+    if (const char *Root = std::getenv("NEXT_ROOT"))
+      Syslibroot = Root;
+  }
 
   if (const opt::Arg *A = Args.getLastArg(OPT_outputFile))
     OutputFile = A->getValue();

@@ -70,6 +70,46 @@ endif()
     assert result.returncode != 0 and "does not identify" in result.stderr
     print("Explicit LLVM Darwin libtool accepted; GNU Libtool and LLVM ar rejected")
 
+    # SDK selection and cache refresh: xcrun must receive the specific
+    # target SDK (including an SDK path containing spaces), not its default.
+    sdk_tool = tools / "simulator libtool"
+    sdk_tool.write_text(libtool.read_text())
+    sdk_tool.chmod(0o755)
+    sdk_path = root / "SDK with spaces"
+    sdk_path.mkdir()
+    sdk_launcher = root / "sdk xcrun"
+    sdk_launcher.write_text(
+        "#!/bin/sh\n"
+        '[ "$1" = --sdk ] && [ "$3" = --find ] && [ "$4" = libtool ] || exit 2\n'
+        'case "$2" in iphoneos) printf "%s\\n" ' + shlex.quote(str(libtool)) +
+        ';; ' + shlex.quote(str(sdk_path)) + ') printf "%s\\n" ' +
+        shlex.quote(str(sdk_tool)) + ';; *) exit 3;; esac\n')
+    sdk_launcher.chmod(0o755)
+    sdk_script = root / "sdk-check.cmake"
+    sdk_script.write_text(f"""
+cmake_minimum_required(VERSION 3.20)
+set(CMAKE_XCRUN [=[{sdk_launcher}]=])
+set(CMAKE_OSX_SYSROOT iphoneos)
+include([=[{MODULE}]=])
+if(NOT CMAKE_LIBTOOL STREQUAL [=[{libtool}]=])
+  message(FATAL_ERROR "Wrong selected iPhoneOS archive tool")
+endif()
+set(CMAKE_OSX_SYSROOT [=[{sdk_path}]=])
+include([=[{MODULE}]=])
+if(NOT CMAKE_LIBTOOL STREQUAL [=[{sdk_tool}]=])
+  message(FATAL_ERROR "Stale SDK archive tool reused")
+endif()
+set(CMAKE_LIBTOOL [=[{llvm}]=])
+include([=[{MODULE}]=])
+if(NOT CMAKE_LIBTOOL STREQUAL [=[{llvm}]=])
+  message(FATAL_ERROR "Explicit provider was overwritten")
+endif()
+""")
+    result = subprocess.run([CMAKE, "-P", str(sdk_script)], env=env,
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stdout + result.stderr
+    print("Target SDK dispatch, SDK change, and explicit provider preservation passed")
+
     # Version/help output alone is still not proof of archive support.
     # A candidate that exits zero for every operation must fail configure.
     project = root / "archive capability"
@@ -129,3 +169,27 @@ add_library(native_archive STATIC a.c)
             ["ar", "-t", str(build / "libnative_archive.a")], text=True)
         assert "a.c.o" in members, members
         print("Native Darwin static archive produced")
+
+        sdk = subprocess.run(["xcrun", "--sdk", "iphonesimulator", "--show-sdk-path"],
+                             capture_output=True, text=True)
+        if sdk.returncode == 0 and Path(sdk.stdout.strip()).is_dir():
+            ios_build = root / "simulator build"
+            subprocess.run([CMAKE, "-S", str(project), "-B", str(ios_build),
+                            "-DCMAKE_SYSTEM_NAME=iOS",
+                            "-DCMAKE_OSX_SYSROOT=iphonesimulator",
+                            "-DCMAKE_OSX_ARCHITECTURES=arm64",
+                            "-DCMAKE_OSX_DEPLOYMENT_TARGET=17.0",
+                            "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"],
+                           check=True)
+            subprocess.run([CMAKE, "--build", str(ios_build)], check=True)
+            extracted = root / "simulator member"
+            extracted.mkdir()
+            subprocess.run(["ar", "-x", str(ios_build / "libnative_archive.a")],
+                           cwd=extracted, check=True)
+            obj = next(extracted.glob("*.o"))
+            platform = subprocess.check_output(
+                ["xcrun", "vtool", "-show-build", str(obj)], text=True)
+            assert "IOSSIMULATOR" in platform.upper(), platform
+            print("Native iOS simulator archive retained its target platform")
+        else:
+            print("iOS simulator SDK unavailable; simulator archive case skipped")

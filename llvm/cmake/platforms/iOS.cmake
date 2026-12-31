@@ -72,14 +72,8 @@ IF(NOT CMAKE_DSYMUTIL)
   message(STATUS "Using dsymutil ${CMAKE_DSYMUTIL}")
 ENDIF()
 
-IF(NOT CMAKE_LIBTOOL)
-  execute_process(COMMAND xcrun -sdk ${CMAKE_OSX_SYSROOT} -find libtool
-   OUTPUT_VARIABLE CMAKE_LIBTOOL_val
-   ERROR_QUIET
-   OUTPUT_STRIP_TRAILING_WHITESPACE)
-  SET(CMAKE_LIBTOOL ${CMAKE_LIBTOOL_val} CACHE FILEPATH "Libtool")
-  message(STATUS "Using libtool ${CMAKE_LIBTOOL}")
-ENDIF()
+# Darwin archive tool admission is handled by UseLibtool after the target SDK
+# and compiler are initialized. Do not cache an unchecked xcrun answer here.
 
 IF(NOT CMAKE_CODESIGN)
   execute_process(COMMAND xcrun -sdk ${CMAKE_OSX_SYSROOT} -find codesign

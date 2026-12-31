@@ -1,8 +1,5 @@
-## This tests some flags are correctly parsed even when they're not handled
-
+## -syslibroot remains accepted with version-only invocations.
 # RUN: llvm-libtool-darwin -V -syslibroot foo | FileCheck %s
 # RUN: llvm-libtool-darwin -h | FileCheck --check-prefix=HELP %s
-
 # CHECK: LLVM version
-
-# HELP-NOT: syslibroot
+# HELP: -syslibroot

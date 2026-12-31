@@ -1,0 +1,28 @@
+## An explicit SDK root must redirect the built-in library search paths.
+# RUN: rm -rf %t && mkdir -p "%t/SDK with spaces/usr/lib" "%t/SDK with spaces/usr/local/lib" %t/outside %t/other/usr/lib
+# RUN: yaml2obj %S/Inputs/input1.yaml -o %t/input1.o
+# RUN: yaml2obj %S/Inputs/input2.yaml -o %t/input2.o
+# RUN: llvm-ar cr "%t/SDK with spaces/usr/lib/libwhp_sdk_test.a" %t/input1.o
+# RUN: llvm-ar cr "%t/SDK with spaces/usr/local/lib/libwhp_redirect.a" %t/input2.o
+# RUN: llvm-ar cr %t/outside/libwhp_external.a %t/input2.o
+# RUN: llvm-ar cr %t/other/usr/lib/libwhp_sdk_test.a %t/input2.o
+# RUN: llvm-libtool-darwin -static -syslibroot "%t/SDK with spaces" -o %t/result.a -lwhp_sdk_test
+# RUN: llvm-ar t %t/result.a | FileCheck %s --check-prefix=FIRST --implicit-check-not=input2.o
+# RUN: env NEXT_ROOT=%t/other llvm-libtool-darwin -static -syslibroot "%t/SDK with spaces" -o %t/result.a -lwhp_sdk_test
+# RUN: llvm-ar t %t/result.a | FileCheck %s --check-prefix=FIRST --implicit-check-not=input2.o
+# RUN: env NEXT_ROOT=%t/other llvm-libtool-darwin -static -o %t/result.a -lwhp_sdk_test
+# RUN: llvm-ar t %t/result.a | FileCheck %s --check-prefix=SECOND --implicit-check-not=input1.o
+## Absolute -L is rooted only if the corresponding SDK directory exists.
+# RUN: llvm-libtool-darwin -static -syslibroot "%t/SDK with spaces" -L/usr/local/lib -o %t/result.a -lwhp_redirect
+# RUN: llvm-ar t %t/result.a | FileCheck %s --check-prefix=SECOND
+# RUN: llvm-libtool-darwin -static -syslibroot "%t/SDK with spaces" -L%t/outside -o %t/result.a -lwhp_external
+# RUN: llvm-ar t %t/result.a | FileCheck %s --check-prefix=SECOND
+## Missing built-in candidates must be tracked under the SDK, not host paths.
+# RUN: llvm-libtool-darwin -static -syslibroot "%t/SDK with spaces" -o %t/result.a -lwhp_sdk_test -dependency_info %t/deps.dat
+# RUN: %python %S/Inputs/DependencyDump.py %t/deps.dat | FileCheck %s --check-prefix=DEP
+# DEP: input-file: {{.*}}SDK with spaces{{[/\]}}usr{{[/\]}}lib{{[/\]}}libwhp_sdk_test.a
+# DEP: not-found: {{.*}}SDK with spaces{{[/\]}}lib{{[/\]}}libwhp_sdk_test.a
+# RUN: not llvm-libtool-darwin -static -syslibroot "%t/SDK with spaces" -syslibroot %t/other -o %t/result.a -lwhp_sdk_test 2>&1 | FileCheck %s --check-prefix=CONFLICT
+# FIRST: input1.o
+# SECOND: input2.o
+# CONFLICT: error: conflicting -syslibroot options

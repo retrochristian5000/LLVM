@@ -25,11 +25,28 @@ function(_llvm_libtool_probe_object output)
   foreach(arch IN LISTS CMAKE_OSX_ARCHITECTURES)
     list(APPEND flags -arch "${arch}")
   endforeach()
-  if(IS_ABSOLUTE "${CMAKE_OSX_SYSROOT}")
-    list(APPEND flags -isysroot "${CMAKE_OSX_SYSROOT}")
+  set(sdk "${CMAKE_OSX_SYSROOT}")
+  if(sdk AND NOT IS_ABSOLUTE "${sdk}")
+    if(NOT CMAKE_XCRUN)
+      message(FATAL_ERROR "Cannot resolve target SDK '${sdk}' without xcrun")
+    endif()
+    execute_process(COMMAND "${CMAKE_XCRUN}" --sdk "${sdk}" --show-sdk-path
+      RESULT_VARIABLE sdk_result OUTPUT_VARIABLE resolved_sdk
+      ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE TIMEOUT 10)
+    if(NOT sdk_result STREQUAL "0" OR NOT IS_DIRECTORY "${resolved_sdk}")
+      message(FATAL_ERROR "Cannot resolve target SDK '${sdk}'")
+    endif()
+    set(sdk "${resolved_sdk}")
   endif()
-  if(CMAKE_OSX_DEPLOYMENT_TARGET AND CMAKE_SYSTEM_NAME STREQUAL "Darwin")
-    list(APPEND flags "-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+  if(sdk)
+    list(APPEND flags -isysroot "${sdk}")
+  endif()
+  # Darwin alone does not identify macOS: legacy iOS toolchains use the
+  # Darwin system name too. Use CMake's platform-specific compiler flag
+  # rather than inventing a macOS deployment target.
+  if(CMAKE_OSX_DEPLOYMENT_TARGET AND
+     CMAKE_${lang}_OSX_DEPLOYMENT_TARGET_FLAG MATCHES "=$")
+    list(APPEND flags "${CMAKE_${lang}_OSX_DEPLOYMENT_TARGET_FLAG}${CMAKE_OSX_DEPLOYMENT_TARGET}")
   endif()
   file(REMOVE "${dir}/probe.o")
   execute_process(COMMAND "${CMAKE_${lang}_COMPILER}" ${compiler_arg} ${flags}
@@ -103,6 +120,18 @@ function(_llvm_probe_darwin_libtool executable valid warning_flag)
   set(${warning_flag} "${warning}" PARENT_SCOPE)
 endfunction()
 
+# Auto-discovered tools follow the selected SDK/developer directory on
+# reconfigure. A separately supplied path remains an explicit override.
+if(DEFINED LLVM_AUTO_DARWIN_LIBTOOL AND
+   CMAKE_LIBTOOL STREQUAL LLVM_AUTO_DARWIN_LIBTOOL)
+  unset(CMAKE_LIBTOOL CACHE)
+  unset(CMAKE_LIBTOOL)
+else()
+  unset(LLVM_AUTO_DARWIN_LIBTOOL CACHE)
+endif()
+if(NOT CMAKE_XCRUN)
+  find_program(CMAKE_XCRUN NAMES xcrun NO_CMAKE_FIND_ROOT_PATH)
+endif()
 _llvm_libtool_probe_object(_llvm_libtool_probe_input)
 set(LIBTOOL_NO_WARNING_FLAG "")
 if(CMAKE_LIBTOOL)
@@ -116,11 +145,12 @@ if(CMAKE_LIBTOOL)
   endif()
 else()
   set(_llvm_libtool_candidates "")
-  if(NOT CMAKE_XCRUN)
-    find_program(CMAKE_XCRUN NAMES xcrun NO_CMAKE_FIND_ROOT_PATH)
-  endif()
   if(CMAKE_XCRUN)
-    execute_process(COMMAND "${CMAKE_XCRUN}" -find libtool
+    set(_llvm_xcrun_sdk)
+    if(CMAKE_OSX_SYSROOT)
+      list(APPEND _llvm_xcrun_sdk --sdk "${CMAKE_OSX_SYSROOT}")
+    endif()
+    execute_process(COMMAND "${CMAKE_XCRUN}" ${_llvm_xcrun_sdk} --find libtool
       RESULT_VARIABLE _llvm_xcrun_result OUTPUT_VARIABLE _llvm_xcrun_libtool
       ERROR_QUIET OUTPUT_STRIP_TRAILING_WHITESPACE TIMEOUT 10)
     if(_llvm_xcrun_result STREQUAL "0")
@@ -158,6 +188,9 @@ else()
     if(_llvm_libtool_valid)
       set(CMAKE_LIBTOOL "${_llvm_candidate}" CACHE FILEPATH
         "Darwin libtool executable" FORCE)
+      set(CMAKE_LIBTOOL "${_llvm_candidate}")
+      set(LLVM_AUTO_DARWIN_LIBTOOL "${_llvm_candidate}" CACHE INTERNAL
+        "Last automatically selected Darwin libtool" FORCE)
       break()
     endif()
   endforeach()

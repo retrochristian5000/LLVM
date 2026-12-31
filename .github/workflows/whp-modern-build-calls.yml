@@ -4,6 +4,7 @@ on:
     paths:
       - 'llvm/cmake/modules/CrossCompile.cmake'
       - 'llvm/cmake/modules/UseLibtool.cmake'
+      - 'llvm/cmake/platforms/iOS.cmake'
       - 'llvm/cmake/tests/check-native-python-handoff.py'
       - 'llvm/cmake/tests/check-darwin-libtool-selection.py'
       - '.github/workflows/whp-modern-build-calls.yml'
