@@ -82,12 +82,13 @@ elseif(LibEdit_FOUND)
 endif()
 """.replace(r"\$", "$"))
 
-    def configure(ffi, edit):
+    def configure(ffi, edit, pkgconfig=True):
         return run("cmake", "-S", str(consumer), "-B", str(root / "build"),
             "-G", "Ninja", f"-DLLVM_MODULES={MODULES}",
             f"-DFFI_INCLUDE_DIRS={headers}", f"-DFFI_LIBRARIES={library}",
             f"-DLibEdit_INCLUDE_DIRS={headers}", f"-DLibEdit_LIBRARIES={library}",
-            f"-DEXPECT_FFI={ffi}", f"-DEXPECT_EDIT={'ON' if edit else 'OFF'}")
+            f"-DEXPECT_FFI={ffi}", f"-DEXPECT_EDIT={'ON' if edit else 'OFF'}",
+            f"-DCMAKE_DISABLE_FIND_PACKAGE_PkgConfig={'OFF' if pkgconfig else 'ON'}")
 
     configure("flat", True)
     unchanged = configure("flat", True)
@@ -104,4 +105,5 @@ endif()
     configure("nested", False)
     write(headers / "histedit.h", "#define LIBEDIT_MAJOR 3\n#define LIBEDIT_MINOR 1\n")
     configure("nested", True)
-print("LLVM header discovery: six configure/reconfigure cases passed")
+    configure("nested", True, pkgconfig=False)
+print("LLVM header discovery: seven configure/reconfigure cases passed (including no pkg-config)")

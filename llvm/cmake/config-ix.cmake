@@ -242,34 +242,32 @@ if(LLVM_ENABLE_LIBXML2)
     find_package(LibXml2)
   endif()
   if(LibXml2_FOUND)
-    # Check if libxml2 we found is usable; for example, we may have found a 32-bit
-    # library on a 64-bit system which would result in a link-time failure.
+    # Link-test the variant LLVM will actually use. In particular, a
+    # rejected shared library must not prevent the explicitly selected
+    # static archive from being used with its transitive dependencies.
     cmake_push_check_state()
-    list(APPEND CMAKE_REQUIRED_LIBRARIES LibXml2::LibXml2)
-    llvm_prepare_dependency_probe(HAVE_LIBXML2
-      HEADERS libxml/xmlreader.h libxml/xmlversion.h libxml/tree.h)
-    check_symbol_exists(xmlReadMemory libxml/xmlreader.h HAVE_LIBXML2)
-    cmake_pop_check_state()
-    if(LLVM_ENABLE_LIBXML2 STREQUAL FORCE_ON AND NOT HAVE_LIBXML2)
-      message(FATAL_ERROR "Failed to configure libxml2")
-    endif()
-
     if(LLVM_USE_STATIC_LIBXML2)
       if(NOT TARGET LibXml2::LibXml2Static)
         message(FATAL_ERROR "Failed to find static libxml2 library, but LLVM_USE_STATIC_LIBXML2=ON")
       endif()
-      cmake_push_check_state()
-      list(APPEND CMAKE_REQUIRED_INCLUDES ${LIBXML2_INCLUDE_DIR})
-      list(APPEND CMAKE_REQUIRED_LIBRARIES ${LIBXML2_STATIC_LIBRARY} ${LIBXML2_STATIC_DEPS})
-      list(APPEND CMAKE_REQUIRED_DEFINITIONS ${LIBXML2_DEFINITIONS})
+      list(APPEND CMAKE_REQUIRED_LIBRARIES LibXml2::LibXml2Static)
       llvm_prepare_dependency_probe(HAVE_LIBXML2_STATIC
         HEADERS libxml/xmlreader.h libxml/xmlversion.h libxml/tree.h)
       check_symbol_exists(xmlReadMemory libxml/xmlreader.h HAVE_LIBXML2_STATIC)
-      cmake_pop_check_state()
       if(NOT HAVE_LIBXML2_STATIC)
         message(FATAL_ERROR "Failed to configure static libxml2, but LLVM_USE_STATIC_LIBXML2=ON")
       endif()
+      set(HAVE_LIBXML2 "${HAVE_LIBXML2_STATIC}")
+    else()
+      list(APPEND CMAKE_REQUIRED_LIBRARIES LibXml2::LibXml2)
+      llvm_prepare_dependency_probe(HAVE_LIBXML2
+        HEADERS libxml/xmlreader.h libxml/xmlversion.h libxml/tree.h)
+      check_symbol_exists(xmlReadMemory libxml/xmlreader.h HAVE_LIBXML2)
+      if(LLVM_ENABLE_LIBXML2 STREQUAL FORCE_ON AND NOT HAVE_LIBXML2)
+        message(FATAL_ERROR "Failed to configure libxml2")
+      endif()
     endif()
+    cmake_pop_check_state()
     set(LLVM_ENABLE_LIBXML2 "${HAVE_LIBXML2}")
   else()
     set(LLVM_ENABLE_LIBXML2 0)

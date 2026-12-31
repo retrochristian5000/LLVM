@@ -7,6 +7,8 @@ on:
       - 'llvm/cmake/modules/LLVMDependencyProbeCache.cmake'
       - 'llvm/cmake/modules/FindFFI.cmake'
       - 'llvm/cmake/modules/FindLibEdit.cmake'
+      - 'llvm/cmake/modules/FindLibXml2.cmake'
+      - 'llvm/cmake/tests/check-libxml2-link-handoff.py'
       - 'llvm/cmake/modules/CheckAtomic.cmake'
       - 'llvm/cmake/tests/check-dependency-probe-cache.py'
       - 'llvm/cmake/tests/check-header-discovery.py'
@@ -35,3 +37,4 @@ jobs:
           python llvm/cmake/tests/check-dependency-probe-cache.py
           python llvm/cmake/tests/check-header-discovery.py
           python llvm/cmake/tests/check-probe-cache.py
+          python llvm/cmake/tests/check-libxml2-link-handoff.py

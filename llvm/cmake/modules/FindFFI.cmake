@@ -24,7 +24,12 @@
 # FFI::ffi
 
 find_package(PkgConfig QUIET)
-pkg_check_modules(PC_LIBFFI QUIET libffi)
+if(PkgConfig_FOUND)
+  pkg_check_modules(PC_LIBFFI QUIET libffi)
+else()
+  set(PC_LIBFFI_INCLUDE_DIRS "")
+  set(PC_LIBFFI_LIBRARY_DIRS "")
+endif()
 
 # Re-evaluate the header layout on every configure. A cached result for
 # ffi.h must not mask ffi/ffi.h when the SDK or provider changes.

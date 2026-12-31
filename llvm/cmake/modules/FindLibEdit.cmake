@@ -14,7 +14,12 @@
 #   LibEdit_VERSION_STRING - version number
 
 find_package(PkgConfig QUIET)
-pkg_check_modules(PC_LIBEDIT QUIET libedit)
+if(PkgConfig_FOUND)
+  pkg_check_modules(PC_LIBEDIT QUIET libedit)
+else()
+  set(PC_LIBEDIT_INCLUDE_DIRS "")
+  set(PC_LIBEDIT_LIBRARY_DIRS "")
+endif()
 
 find_path(LibEdit_INCLUDE_DIRS NAMES histedit.h HINTS ${PC_LIBEDIT_INCLUDE_DIRS})
 find_library(LibEdit_LIBRARIES NAMES edit HINTS ${PC_LIBEDIT_LIBRARY_DIRS})
