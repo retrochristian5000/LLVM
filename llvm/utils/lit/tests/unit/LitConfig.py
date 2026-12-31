@@ -6,9 +6,16 @@ import contextlib
 import io
 import os
 import platform
+from pathlib import Path
+import shlex
+import shutil
+import tempfile
+from types import SimpleNamespace
+from unittest import mock
 import unittest
 
 from lit.LitConfig import LitConfig
+from lit.TestRunner import executeScript
 
 
 def make_lit_config():
@@ -62,6 +69,92 @@ class TestWriteMessage(unittest.TestCase):
         self.assertIn(os.path.basename(fake_filename), output)
         self.assertIn("note:", output)
         self.assertIn("a note from a frame with no source file", output)
+
+
+@unittest.skipIf(platform.system() == "Windows", "POSIX shell selection")
+class TestShellSelection(unittest.TestCase):
+    def test_broken_path_candidate_and_numeric_darwin_version(self):
+        real_bash = shutil.which("bash")
+        if not real_bash:
+            self.skipTest("Bash unavailable")
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paths = []
+            for name, version in (("broken", None), ("older", "19.2.0"),
+                                  ("newer", "19.10.0")):
+                directory = root / name
+                directory.mkdir()
+                shell = directory / "bash"
+                body = "exit 0\n" if version is None else (
+                    'case "$2" in *llvm-bash-ok*) printf "llvm-bash-ok:' +
+                    version + '"; exit 0;; esac\nexec ' +
+                    shlex.quote(real_bash) + ' "$@"\n')
+                shell.write_text("#!/bin/sh\n" + body)
+                shell.chmod(0o755)
+                paths.append(str(directory))
+
+            config = make_lit_config()
+            config.path = paths
+            with mock.patch.dict(os.environ, {"WHP_BUILD_BASH": "", "CONFIG_SHELL": ""}), \
+                 mock.patch("platform.system", return_value="Darwin"):
+                # The first PATH hit is an exit-zero non-shell; then an older
+                # version. Numeric ordering must choose 19.10 instead of 19.2.
+                self.assertEqual(config.getBashPath(), str(root / "newer/bash"))
+            config = make_lit_config()
+            config.path = paths
+            with mock.patch.dict(os.environ, {"WHP_BUILD_BASH": "", "CONFIG_SHELL": ""}), \
+                 mock.patch("platform.system", return_value="Linux"):
+                self.assertEqual(config.getBashPath(), str(root / "older/bash"))
+
+            config = make_lit_config()
+            config.path = paths
+            selected = str(root / "older/bash")
+            with mock.patch.dict(os.environ, {"WHP_BUILD_BASH": selected}), \
+                 mock.patch("platform.system", return_value="Darwin"):
+                self.assertEqual(config.getBashPath(), selected)
+
+            config = make_lit_config()
+            posix_alias = root / "sh"
+            posix_alias.symlink_to(real_bash)
+            self.assertIsNone(config._bashVersion(str(posix_alias)))
+            with mock.patch.dict(os.environ, {"WHP_BUILD_BASH": str(root / "broken/bash")}), \
+                 contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                config.getBashPath()
+
+    def test_no_bash_external_script_uses_compatible_zsh(self):
+        zsh = shutil.which("zsh")
+        if not zsh:
+            self.skipTest("Zsh unavailable")
+        config = make_lit_config()
+        config.bashPath = ""
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.dict(os.environ, {"CONFIG_SHELL": zsh}):
+                command = config.getExternalShellCommand(True)
+                self.assertEqual(command, [zsh, "--emulate", "sh", "-f"])
+                test = SimpleNamespace(
+                    config=SimpleNamespace(environment=dict(os.environ), pipefail=True,
+                                           maxIndividualTestTime=5),
+                    getFullName=lambda: "external-zsh")
+                out, err, status, *_ = executeScript(
+                    test, config, str(Path(tmp) / "probe"), ["printf selected", "false | true"], tmp)
+                self.assertEqual(out, "selected")
+                self.assertNotEqual(status, 0, err)
+
+    def test_non_pipefail_fallback_is_not_used_for_pipefail(self):
+        dash = shutil.which("dash")
+        if not dash:
+            self.skipTest("Dash unavailable")
+        config = make_lit_config()
+        config.bashPath = ""
+        with mock.patch.dict(os.environ, {"CONFIG_SHELL": dash}), \
+             mock.patch.object(config, "_shellCandidates", return_value=[]):
+            self.assertEqual(config.getExternalShellCommand(False), [dash])
+            # Some newer shells implement POSIX.1-2024 pipefail. Only assert
+            # rejection if the actual candidate lacks that capability.
+            if config._probeShell([dash], "set -o pipefail; false | true; test $? -ne 0") is None:
+                with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                    config.getExternalShellCommand(True)
+
 
 
 if __name__ == "__main__":

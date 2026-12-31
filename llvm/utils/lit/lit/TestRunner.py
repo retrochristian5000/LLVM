@@ -902,10 +902,7 @@ def executeScript(
     if isWin32CMDEXE:
         command = ["cmd", "/c", script]
     else:
-        if bashPath:
-            command = [bashPath, script]
-        else:
-            command = ["/bin/sh", script]
+        command = litConfig.getExternalShellCommand(test.config.pipefail) + [script]
         if litConfig.useValgrind:
             # FIXME: Running valgrind on sh is overkill. We probably could just
             # run on clang with no real loss.

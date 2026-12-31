@@ -2,6 +2,9 @@ import inspect
 import os
 import enum
 import platform
+import re
+import shutil
+import subprocess
 import sys
 
 import lit.Test
@@ -60,6 +63,7 @@ class LitConfig:
         # in addition to the built-in allow-list (see TestingConfig).
         self.pass_env = list(pass_env)
         self.bashPath = None
+        self._externalShellCommands = {}
 
         # Configuration files to look for when discovering test suites.
         self.config_prefix = config_prefix or "lit"
@@ -171,39 +175,148 @@ class LitConfig:
         config.load_from_path(path, self)
         return config
 
+    def _shellCandidates(self, name, extra=()):
+        # Inspect every directory rather than trusting the first PATH hit.
+        # Preserve the invocation basename for shells installed as symlinks.
+        seen = set()
+        for directory in [*self.path, *os.get_exec_path(), *extra]:
+            if not directory:
+                continue
+            candidate = shutil.which(name, path=directory)
+            if candidate:
+                candidate = os.path.abspath(candidate)
+                if candidate not in seen:
+                    seen.add(candidate)
+                    yield candidate
+
+    @staticmethod
+    def _probeShell(command, script):
+        env = dict(os.environ)
+        for name in (
+            "ENV", "BASH_ENV", "ZDOTDIR", "POSIXLY_CORRECT", "SHELLOPTS", "BASHOPTS"
+        ):
+            env.pop(name, None)
+        try:
+            result = subprocess.run(
+                [*command, "-c", script], env=env, stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                text=True, timeout=5, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired, UnicodeError):
+            return None
+        return result.stdout.strip() if result.returncode == 0 else None
+
+    def _bashVersion(self, path):
+        output = self._probeShell(
+            [path],
+            'test -n "${BASH_VERSION:-}" || exit 1; '
+            'if shopt -oq posix; then exit 1; fi; '
+            'set -o pipefail || exit 1; false | true; test "$?" -ne 0 || exit 1; '
+            'printf "llvm-bash-ok:%s.%s.%s" '
+            '"${BASH_VERSINFO[0]}" "${BASH_VERSINFO[1]}" "${BASH_VERSINFO[2]}"',
+        )
+        match = re.fullmatch(r"llvm-bash-ok:(\d+)\.(\d+)\.(\d+)", output or "")
+        return tuple(map(int, match.groups())) if match else None
+
     def getBashPath(self):
-        """getBashPath - Get the path to 'bash'"""
+        """Return a proven Bash, keeping Windows path translation separate."""
         if self.bashPath is not None:
             return self.bashPath
 
-        self.bashPath = lit.util.which("bash", os.pathsep.join(self.path))
-        if self.bashPath is None:
-            self.bashPath = lit.util.which("bash")
+        if self.isWindows:
+            self.bashPath = lit.util.which("bash", os.pathsep.join(self.path))
+            if self.bashPath is None:
+                self.bashPath = lit.util.which("bash")
+            if self.bashPath:
+                # WSL Bash cannot necessarily run a Windows path.
+                command = [
+                    self.bashPath,
+                    "-c",
+                    '[[ -f "%s" ]]' % self.bashPath.replace("\\", "\\\\"),
+                ]
+                _, _, exitCode = lit.util.executeCommand(command)
+                if exitCode:
+                    self.note(
+                        "bash command failed: %s" % (" ".join('"%s"' % c for c in command))
+                    )
+                    self.bashPath = ""
+        else:
+            requested = os.environ.get("WHP_BUILD_BASH")
+            if requested:
+                path = shutil.which(requested)
+                if not path or self._bashVersion(path) is None:
+                    self.fatal("Selected LLVM build Bash is not usable: " + requested)
+                self.bashPath = os.path.abspath(path)
+                return self.bashPath
 
-        if self.bashPath is None:
-            self.bashPath = ""
-
-        # Check whether the found version of bash is able to cope with paths in
-        # the host path format. If not, don't return it as it can't be used to
-        # run scripts. For example, WSL's bash.exe requires '/mnt/c/foo' rather
-        # than 'C:\\foo' or 'C:/foo'.
-        if self.isWindows and self.bashPath:
-            command = [
-                self.bashPath,
-                "-c",
-                '[[ -f "%s" ]]' % self.bashPath.replace("\\", "\\\\"),
-            ]
-            _, _, exitCode = lit.util.executeCommand(command)
-            if exitCode:
-                self.note(
-                    "bash command failed: %s" % (" ".join('"%s"' % c for c in command))
-                )
-                self.bashPath = ""
+            darwin = platform.system() == "Darwin"
+            extra = (
+                "/opt/homebrew/bin", "/opt/homebrew/opt/bash/bin",
+                "/usr/local/bin", "/usr/local/opt/bash/bin", "/bin",
+            ) if darwin else ()
+            candidates = []
+            configured = os.environ.get("CONFIG_SHELL")
+            if configured:
+                path = shutil.which(configured)
+                if path:
+                    candidates.append(os.path.abspath(path))
+            candidates.extend(self._shellCandidates("bash", extra))
+            best = None
+            for path in dict.fromkeys(candidates):
+                version = self._bashVersion(path)
+                if version is None:
+                    continue
+                if best is None or version > best[0]:
+                    best = (version, path)
+                if not darwin:
+                    break
+            if best:
+                self.bashPath = best[1]
 
         if not self.bashPath:
+            self.bashPath = ""
             self.warning("Unable to find a usable version of bash.")
-
         return self.bashPath
+
+    def getExternalShellCommand(self, pipefail):
+        """Select a shell capable of running lit's generated script.
+
+        Only Bash is used as Bash. A POSIX fallback is acceptable when it
+        supports the required script behavior, including pipefail if enabled.
+        Do not execute /bin/sh blindly when Bash is absent.
+        """
+        bash = self.getBashPath()
+        if bash:
+            return [bash]
+        if self.isWindows:
+            return ["cmd", "/c"]
+        if pipefail in self._externalShellCommands:
+            return list(self._externalShellCommands[pipefail])
+
+        candidates = []
+        configured = os.environ.get("CONFIG_SHELL")
+        if configured:
+            path = shutil.which(configured)
+            if path:
+                candidates.append(os.path.abspath(path))
+        for name in ("zsh", "dash", "ksh", "sh"):
+            candidates.extend(self._shellCandidates(name, ("/bin",)))
+        for path in dict.fromkeys(candidates):
+            dialect = self._probeShell(
+                [path, "-f"], 'if test -n "${ZSH_VERSION:-}"; then printf zsh; '
+                'else printf posix; fi')
+            if dialect not in ("zsh", "posix"):
+                continue
+            command = [path, "--emulate", "sh", "-f"] if dialect == "zsh" else [path]
+            probe = 'words="one two"; set -- $words; test "$#" = 2 || exit 1; '
+            if pipefail:
+                probe += 'set -o pipefail || exit 1; false | true; test "$?" -ne 0 || exit 1; '
+            if self._probeShell(command, probe + 'printf llvm-posix-ok') == "llvm-posix-ok":
+                self._externalShellCommands[pipefail] = tuple(command)
+                return command
+
+        self.fatal("No usable external LLVM test shell" +
+                   (" with pipefail support" if pipefail else ""))
 
     def getToolsPath(self, dir, paths, tools):
         if dir is not None and os.path.isabs(dir) and os.path.isdir(dir):
@@ -212,10 +325,9 @@ class LitConfig:
         else:
             dir = lit.util.whichTools(tools, paths)
 
-        # bash
-        self.bashPath = lit.util.which("bash", dir)
-        if self.bashPath is None:
-            self.bashPath = ""
+        # Windows tools and Bash must use compatible path conventions.
+        if self.isWindows:
+            self.bashPath = lit.util.which("bash", dir) or ""
 
         return dir
 

@@ -3,6 +3,9 @@ on:
   push:
     paths:
       - 'llvm/cmake/modules/GetHostTriple.cmake'
+      - 'llvm/utils/lit/lit/LitConfig.py'
+      - 'llvm/utils/lit/lit/TestRunner.py'
+      - 'llvm/utils/lit/tests/unit/LitConfig.py'
       - 'flang/CMakeLists.txt'
       - 'openmp/runtime/cmake/LibompMicroTests.cmake'
       - 'llvm/cmake/tests/check-shell-fallback-order.py'
@@ -24,6 +27,12 @@ jobs:
       - name: Install Zsh for fallback checks
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zsh
+      - name: Verify lit shell selection and generated scripts
+        env:
+          PYTHONPATH: llvm/utils/lit
+        run: |
+          python3 llvm/utils/lit/tests/unit/LitConfig.py
+          python3 llvm/utils/lit/tests/unit/TestRunner.py
       - name: Exercise shell priority and actual microtest
         run: python3 llvm/cmake/tests/check-shell-fallback-order.py
       - name: Preserve native ABI host inference
