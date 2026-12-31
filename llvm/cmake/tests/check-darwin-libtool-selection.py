@@ -4,12 +4,14 @@
 from pathlib import Path
 import os
 import shlex
+import shutil
 import subprocess
 import sys
 import tempfile
 
 MODULE = Path(__file__).resolve().parents[1] / "modules/UseLibtool.cmake"
-CMAKE = os.environ.get("CMAKE", "cmake")
+CMAKE = shutil.which(os.environ.get("CMAKE", "cmake"))
+assert CMAKE
 
 with tempfile.TemporaryDirectory(prefix="llvm libtool ") as tmp:
     root = Path(tmp)
@@ -20,7 +22,7 @@ with tempfile.TemporaryDirectory(prefix="llvm libtool ") as tmp:
     launcher.write_text("#!/bin/sh\nprintf '%s\\n' " + shlex.quote(str(bad)) + "\nexit 1\n")
     launcher.chmod(0o755)
     libtool = tools / "libtool"
-    libtool.write_text("#!/bin/sh\necho 'Apple Inc. version cctools-1100.1' >&2\n")
+    libtool.write_text("#!/bin/sh\ncase \"$1\" in -help) echo 'Usage: libtool -static -o output';; *) echo 'Apple Inc. version cctools-1100.1' >&2;; esac\n")
     libtool.chmod(0o755)
     script = root / "check.cmake"
     script.write_text(f'''
@@ -49,7 +51,7 @@ endif()
 
     # Explicit LLVM's Darwin tool must not be displaced by PATH or xcrun.
     llvm = tools / "llvm-libtool-darwin"
-    llvm.write_text("#!/bin/sh\necho 'LLVM version 24.0.0git'\n")
+    llvm.write_text("#!/bin/sh\ncase \"$1\" in -help) echo 'Usage: llvm-libtool-darwin -static -o output';; *) echo 'LLVM version 24.0.0git';; esac\n")
     llvm.chmod(0o755)
     original = script.read_text()
     script.write_text(original.replace(str(libtool), str(llvm)))
@@ -60,7 +62,54 @@ endif()
     result = subprocess.run([CMAKE, "-DCMAKE_LIBTOOL=" + str(gnu), "-P",
                              str(script)], env=env, text=True, capture_output=True)
     assert result.returncode != 0 and "does not identify" in result.stderr
-    print("Explicit LLVM provider accepted; explicit GNU Libtool rejected")
+    llvm_ar = wrong / "llvm-ar"
+    llvm_ar.write_text("#!/bin/sh\ncase \"$1\" in -help) echo 'Usage: llvm-ar rcs archive files';; *) echo 'LLVM version 24.0.0git';; esac\n")
+    llvm_ar.chmod(0o755)
+    result = subprocess.run([CMAKE, "-DCMAKE_LIBTOOL=" + str(llvm_ar), "-P",
+                             str(script)], env=env, text=True, capture_output=True)
+    assert result.returncode != 0 and "does not identify" in result.stderr
+    print("Explicit LLVM Darwin libtool accepted; GNU Libtool and LLVM ar rejected")
+
+    # Version/help output alone is still not proof of archive support.
+    # A candidate that exits zero for every operation must fail configure.
+    project = root / "archive capability"
+    project.mkdir()
+    (project / "a.c").write_text("int archive_capability(void) { return 42; }\n")
+    (project / "CMakeLists.txt").write_text(f"""
+cmake_minimum_required(VERSION 3.20)
+project(ArchiveCapability C)
+include([=[{MODULE}]=])
+add_library(capability STATIC a.c)
+""")
+    noop = tools / "llvm-noop"
+    noop.write_text(llvm.read_text())
+    noop.chmod(0o755)
+    result = subprocess.run([CMAKE, "-S", str(project), "-B", str(root / "noop"),
+                             "-DCMAKE_LIBTOOL=" + str(noop)],
+                            text=True, capture_output=True)
+    assert result.returncode != 0 and "does not identify" in result.stderr, result.stdout + result.stderr
+    print("Exit-zero imitation rejected by actual archive capability probe")
+
+    # Simulate the Darwin CLI with the host ar, but actually produce an archive
+    # from the compiler's object rather than returning success from a stub.
+    archiver = shutil.which("ar")
+    assert archiver
+    working = tools / "working Darwin tool"
+    working.write_text("#!/bin/sh\ncase \"$1\" in\n"
+                       "-V) echo 'LLVM version 24.0.0git';;\n"
+                       "-help) echo 'Usage: llvm-libtool-darwin -static -o output';;\n"
+                       "-static) shift; [ \"$1\" != -no_warning_for_no_symbols ] || shift; "
+                       "[ \"$1\" = -o ] || exit 2; shift; out=$1; shift; "
+                       f"exec {shlex.quote(archiver)} rcs \"$out\" \"$@\";;\n"
+                       "*) exit 2;; esac\n")
+    working.chmod(0o755)
+    configured = root / "working"
+    subprocess.run([CMAKE, "-S", str(project), "-B", str(configured),
+                    "-DCMAKE_LIBTOOL=" + str(working)], check=True)
+    subprocess.run([CMAKE, "--build", str(configured)], check=True)
+    assert "a.c.o" in subprocess.check_output(
+        [archiver, "-t", str(configured / "libcapability.a")], text=True)
+    print("Archive-capable implementation accepted; generated archive built")
 
     if sys.platform == "darwin":
         # Native SDK, real compiler and static archive, no synthetic providers.

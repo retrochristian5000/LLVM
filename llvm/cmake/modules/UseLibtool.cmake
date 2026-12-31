@@ -1,3 +1,49 @@
+# Prepare one object to test the actual archive operation in a normal
+# configure. In script-mode selection tests only the CLI dialect is checked.
+function(_llvm_libtool_probe_object output)
+  set(${output} "" PARENT_SCOPE)
+  if(CMAKE_SCRIPT_MODE_FILE)
+    return()
+  endif()
+  if(CMAKE_C_COMPILER_LOADED)
+    set(lang C)
+    set(ext c)
+  elseif(CMAKE_CXX_COMPILER_LOADED)
+    set(lang CXX)
+    set(ext cpp)
+  else()
+    return()
+  endif()
+  set(dir "${CMAKE_CURRENT_BINARY_DIR}/CMakeFiles/LLVMProbes/libtool")
+  file(MAKE_DIRECTORY "${dir}")
+  file(WRITE "${dir}/probe.${ext}" "int llvm_libtool_probe(void) { return 42; }\n")
+  separate_arguments(compiler_arg NATIVE_COMMAND "${CMAKE_${lang}_COMPILER_ARG1}")
+  separate_arguments(flags NATIVE_COMMAND "${CMAKE_${lang}_FLAGS}")
+  if(CMAKE_${lang}_COMPILER_TARGET AND CMAKE_${lang}_COMPILER_ID MATCHES "Clang")
+    list(APPEND flags "--target=${CMAKE_${lang}_COMPILER_TARGET}")
+  endif()
+  foreach(arch IN LISTS CMAKE_OSX_ARCHITECTURES)
+    list(APPEND flags -arch "${arch}")
+  endforeach()
+  if(IS_ABSOLUTE "${CMAKE_OSX_SYSROOT}")
+    list(APPEND flags -isysroot "${CMAKE_OSX_SYSROOT}")
+  endif()
+  if(CMAKE_OSX_DEPLOYMENT_TARGET AND CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+    list(APPEND flags "-mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET}")
+  endif()
+  file(REMOVE "${dir}/probe.o")
+  execute_process(COMMAND "${CMAKE_${lang}_COMPILER}" ${compiler_arg} ${flags}
+    -c "${dir}/probe.${ext}" -o "${dir}/probe.o"
+    RESULT_VARIABLE result OUTPUT_VARIABLE diagnostics ERROR_VARIABLE diagnostics
+    TIMEOUT 30)
+  file(REMOVE "${dir}/probe.${ext}")
+  if(NOT result STREQUAL "0" OR NOT EXISTS "${dir}/probe.o")
+    file(REMOVE "${dir}/probe.o")
+    message(FATAL_ERROR "Cannot compile Darwin libtool probe object: ${diagnostics}")
+  endif()
+  set(${output} "${dir}/probe.o" PARENT_SCOPE)
+endfunction()
+
 # Apple libtool and GNU Libtool are different tools. Check the selected
 # provider before installing Darwin archive rules, including version output
 # written to stderr by Apple cctools.
@@ -11,23 +57,61 @@ function(_llvm_probe_darwin_libtool executable valid warning_flag)
   execute_process(COMMAND "${executable}" -V
     RESULT_VARIABLE result OUTPUT_VARIABLE version ERROR_VARIABLE version
     OUTPUT_STRIP_TRAILING_WHITESPACE TIMEOUT 10)
-  # Some cctools releases print the version alongside a usage diagnostic.
-  if(result MATCHES "^[0-9]+$" AND version MATCHES "cctools-([0-9.]+)")
-    set(${valid} TRUE PARENT_SCOPE)
+  # A generic LLVM version is insufficient: llvm-ar, llvm-nm and other
+  # multicall tools can return the same banner with -V.
+  if(version MATCHES "GNU [Ll]ibtool")
+    return()
+  endif()
+  set(warning "")
+  if(result MATCHES "^[0-9]+$" AND version MATCHES "Apple[^\n]*cctools-([0-9.]+)")
     if(NOT CMAKE_MATCH_1 VERSION_LESS "862")
-      set(${warning_flag} "-no_warning_for_no_symbols" PARENT_SCOPE)
+      set(warning "-no_warning_for_no_symbols")
     endif()
   elseif(result STREQUAL "0" AND version MATCHES "LLVM version [0-9]")
-    set(${valid} TRUE PARENT_SCOPE)
-    set(${warning_flag} "-no_warning_for_no_symbols" PARENT_SCOPE)
+    set(warning "-no_warning_for_no_symbols")
+  else()
+    return()
   endif()
+  execute_process(COMMAND "${executable}" -help
+    RESULT_VARIABLE help_result OUTPUT_VARIABLE help ERROR_VARIABLE help
+    TIMEOUT 10)
+  if(NOT help_result MATCHES "^[0-9]+$" OR NOT help MATCHES "-static" OR
+     NOT help MATCHES "-o[ \t]")
+    return()
+  endif()
+
+  if(_llvm_libtool_probe_input)
+    set(archive "${_llvm_libtool_probe_input}.a")
+    file(REMOVE "${archive}")
+    execute_process(COMMAND "${executable}" -static ${warning}
+      -o "${archive}" "${_llvm_libtool_probe_input}"
+      RESULT_VARIABLE archive_result OUTPUT_QUIET ERROR_QUIET TIMEOUT 30)
+    set(magic "")
+    if(archive_result STREQUAL "0" AND EXISTS "${archive}")
+      file(SIZE "${archive}" size)
+      if(size GREATER 8)
+        file(READ "${archive}" magic LIMIT 8 HEX)
+      endif()
+    endif()
+    file(REMOVE "${archive}")
+    # Universal archives have a Mach-O universal header around ar slices.
+    if(NOT magic MATCHES "^(213c617263683e0a|cafebabe|cafebabf)")
+      return()
+    endif()
+  endif()
+  set(${valid} TRUE PARENT_SCOPE)
+  set(${warning_flag} "${warning}" PARENT_SCOPE)
 endfunction()
 
+_llvm_libtool_probe_object(_llvm_libtool_probe_input)
 set(LIBTOOL_NO_WARNING_FLAG "")
 if(CMAKE_LIBTOOL)
   _llvm_probe_darwin_libtool("${CMAKE_LIBTOOL}" _llvm_libtool_valid
     LIBTOOL_NO_WARNING_FLAG)
   if(NOT _llvm_libtool_valid)
+    if(_llvm_libtool_probe_input)
+      file(REMOVE "${_llvm_libtool_probe_input}")
+    endif()
     message(FATAL_ERROR "CMAKE_LIBTOOL does not identify a usable Darwin libtool: ${CMAKE_LIBTOOL}")
   endif()
 else()
@@ -79,6 +163,9 @@ else()
   endforeach()
 endif()
 
+if(_llvm_libtool_probe_input)
+  file(REMOVE "${_llvm_libtool_probe_input}")
+endif()
 get_property(languages GLOBAL PROPERTY ENABLED_LANGUAGES)
 if(CMAKE_LIBTOOL)
   message(STATUS "Found Darwin libtool - ${CMAKE_LIBTOOL}")
