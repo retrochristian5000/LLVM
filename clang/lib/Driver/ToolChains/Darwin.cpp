@@ -2664,8 +2664,7 @@ findMacOSHostSDK(llvm::vfs::FileSystem &VFS) {
   llvm::SmallString<128> Output;
   if (llvm::sys::fs::createTemporaryFile("clang-macos-sdk", "txt", Output))
     return std::nullopt;
-  auto Cleanup = llvm::make_scope_exit(
-      [&] { (void)llvm::sys::fs::remove(Output); });
+  llvm::scope_exit Cleanup([&] { (void)llvm::sys::fs::remove(Output); });
   StringRef Command[] = {Program, "--sdk", "macosx", "--show-sdk-path"};
   std::optional<StringRef> Redirects[] = {StringRef(), StringRef(Output),
                                           StringRef()};
