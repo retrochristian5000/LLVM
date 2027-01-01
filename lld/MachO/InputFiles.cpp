@@ -112,6 +112,21 @@ static VersionTuple decodeVersion(uint32_t version) {
   return VersionTuple(major, minor, subMinor);
 }
 
+// LC_VERSION_MIN_* predates simulator platform identifiers. Legacy Intel
+// iOS/tvOS/watchOS simulator objects therefore use the device platform code.
+// LC_BUILD_VERSION is explicit, and ARM64 device/simulator binaries share a
+// CPU architecture but not an execution platform. Never erase that distinction.
+static PlatformType legacyInputPlatform(PlatformType input,
+                                        PlatformType output,
+                                        uint32_t cpuType,
+                                        bool hasBuildVersion) {
+  if (!hasBuildVersion &&
+      (cpuType == CPU_TYPE_I386 || cpuType == CPU_TYPE_X86_64) &&
+      input != output && removeSimulator(output) == input)
+    return output;
+  return input;
+}
+
 static std::vector<PlatformInfo> getPlatformInfos(const InputFile *input) {
   if (!isa<ObjFile>(input) && !isa<DylibFile>(input))
     return {};
@@ -126,6 +141,8 @@ static std::vector<PlatformInfo> getPlatformInfos(const InputFile *input) {
     info.target.MinDeployment = decodeVersion(cmd->minos);
     platformInfos.emplace_back(std::move(info));
   }
+  const bool hasBuildVersion = !platformInfos.empty();
+  const uint32_t cpuType = read32le(hdr + 4);
   for (auto *cmd : findCommands<version_min_command>(
            hdr, LC_VERSION_MIN_MACOSX, LC_VERSION_MIN_IPHONEOS,
            LC_VERSION_MIN_TVOS, LC_VERSION_MIN_WATCHOS)) {
@@ -144,6 +161,8 @@ static std::vector<PlatformInfo> getPlatformInfos(const InputFile *input) {
       info.target.Platform = PLATFORM_WATCHOS;
       break;
     }
+    info.target.Platform = legacyInputPlatform(
+        info.target.Platform, config->platform(), cpuType, hasBuildVersion);
     info.target.MinDeployment = decodeVersion(cmd->version);
     platformInfos.emplace_back(std::move(info));
   }
@@ -157,8 +176,7 @@ static bool checkCompatibility(const InputFile *input) {
     return true;
 
   auto it = find_if(platformInfos, [&](const PlatformInfo &info) {
-    return removeSimulator(info.target.Platform) ==
-           removeSimulator(config->platform());
+    return info.target.Platform == config->platform();
   });
   if (it == platformInfos.end()) {
     std::string platformNames;

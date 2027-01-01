@@ -34,6 +34,7 @@ on:
       - 'llvm/lib/Target/AArch64/CMakeLists.txt'
       - 'llvm/test/ThinLTO/AArch64/apple-a18-pro-tune-inline.ll'
       - 'lld/MachO/InputFiles.cpp'
+      - 'lld/test/MachO/whp-device-simulator-platform.s'
       - 'lld/MachO/ICF.cpp'
       - 'lld/test/MachO/arm64e-cpu-subtype.s'
       - 'lld/test/MachO/arm64e-x1-dylib-metadata.s'
@@ -127,6 +128,7 @@ jobs:
             lld/test/MachO/arm64e-x1-dylib-metadata.s \
             lld/test/MachO/arm64e-icf-safe-thunks.s \
             lld/test/MachO/arm64e-dylib-abi.s \
+            lld/test/MachO/whp-device-simulator-platform.s \
             lld/test/MachO/fat-arm64e-selection.s \
             lld/test/MachO/arm64e-tapi-rpath.s \
             lld/test/MachO/catalyst-arm64e-reexport.s \
