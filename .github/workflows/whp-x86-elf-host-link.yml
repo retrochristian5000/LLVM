@@ -5,6 +5,10 @@ on:
     paths:
       - 'clang/lib/Driver/ToolChains/BareMetal.*'
       - 'clang/lib/Driver/ToolChains/Darwin.cpp'
+      - 'clang/lib/Driver/Driver.cpp'
+      - 'clang/lib/Driver/ToolChain.cpp'
+      - 'clang/unittests/Driver/ToolChainTest.cpp'
+      - 'clang/test/Driver/whp-effective-tool-path.c'
       - 'clang/utils/whp-native-darwin-sdk-link.py'
       - 'clang/utils/whp-x86-elf-host-link.py'
       - 'clang/test/Driver/whp-x86-elf-alias.c'
@@ -37,7 +41,7 @@ jobs:
             -DLLVM_TARGETS_TO_BUILD="X86;AArch64" -DCMAKE_BUILD_TYPE=Release \
             -DLLVM_ENABLE_ASSERTIONS=ON -DLLVM_INCLUDE_TESTS=ON \
             "${args[@]}"
-          cmake --build build --target clang clang-resource-headers lld FileCheck --parallel 2
+          cmake --build build --target clang clang-resource-headers lld FileCheck ClangDriverTests --parallel 2
       - name: Verify selected native ABI
         if: runner.os == 'macOS'
         run: |
@@ -49,5 +53,9 @@ jobs:
         run: python3 clang/utils/whp-native-darwin-sdk-link.py build/bin/clang
       - name: Verify real cross links and Mach-O target
         run: python3 clang/utils/whp-x86-elf-host-link.py build/bin/clang
-      - name: Check driver command lines
-        run: build/bin/llvm-lit -sv clang/test/Driver/whp-x86-elf-alias.c
+      - name: Check driver command lines and installed paths
+        run: |
+          build/bin/llvm-lit -sv clang/test/Driver/whp-x86-elf-alias.c clang/test/Driver/whp-effective-tool-path.c
+          test_bin="$(find build -type f -name ClangDriverTests -perm -u+x -print -quit)"
+          test -n "$test_bin"
+          "$test_bin" --gtest_filter=ToolChainTest.ConfiguredLinkerPaths

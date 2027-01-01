@@ -6975,8 +6975,15 @@ std::string Driver::GetFilePath(StringRef Name, const ToolChain &TC) const {
 void Driver::generatePrefixedToolNames(
     StringRef Tool, const ToolChain &TC,
     SmallVectorImpl<std::string> &Names) const {
-  // FIXME: Needs a better variable than TargetTriple
-  Names.emplace_back((Twine(TargetTriple) + "-" + Tool).str());
+  // A single driver may create distinct toolchains for -arch, -m32/-m64,
+  // or offload targets. Never search the original host triple for a tool
+  // belonging to a different effective toolchain. Preserve the common
+  // non-normalized prefix spelling when it names this exact target.
+  StringRef EffectiveTriple = TC.getTriple().str();
+  if (TargetTriple != EffectiveTriple &&
+      llvm::Triple::normalize(TargetTriple) == EffectiveTriple)
+    Names.emplace_back((Twine(TargetTriple) + "-" + Tool).str());
+  Names.emplace_back((Twine(EffectiveTriple) + "-" + Tool).str());
   Names.emplace_back(Tool);
 }
 
@@ -6995,12 +7002,18 @@ std::string Driver::GetProgramPath(StringRef Name, const ToolChain &TC) const {
   // Respect a limited subset of the '-Bprefix' functionality in GCC by
   // attempting to use this prefix when looking for program paths.
   for (const auto &PrefixDir : PrefixDirs) {
-    if (llvm::sys::fs::is_directory(PrefixDir)) {
-      SmallString<128> P(PrefixDir);
+    if (PrefixDir.empty())
+      continue;
+    std::string Resolved =
+        PrefixDir[0] == '=' ? SysRoot + PrefixDir.substr(1) : PrefixDir;
+    if (Resolved.empty())
+      continue;
+    if (llvm::sys::fs::is_directory(Resolved)) {
+      SmallString<128> P(Resolved);
       if (ScanDirForExecutable(P, Name))
         return std::string(P);
     } else {
-      SmallString<128> P((Twine(PrefixDir) + Name).str());
+      SmallString<128> P((Twine(Resolved) + Name).str());
       if (llvm::sys::fs::can_execute(Twine(P)))
         return std::string(P);
     }

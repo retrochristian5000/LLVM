@@ -1209,8 +1209,17 @@ std::optional<std::string> ToolChain::getRuntimePath() const {
 
 std::optional<std::string> ToolChain::getStdlibPath() const {
   SmallString<128> P(D.Dir);
-  llvm::sys::path::append(P, "..", "lib");
-  return getTargetSubDirPath(P);
+  llvm::sys::path::append(P, "..", CLANG_INSTALL_LIBDIR_BASENAME);
+  if (auto Path = getTargetSubDirPath(P))
+    return Path;
+  // Retain the conventional layout for older sibling installations and
+  // build trees, but never choose it over the configured libdir suffix.
+  if (StringRef(CLANG_INSTALL_LIBDIR_BASENAME) != "lib") {
+    P = D.Dir;
+    llvm::sys::path::append(P, "..", "lib");
+    return getTargetSubDirPath(P);
+  }
+  return std::nullopt;
 }
 
 std::optional<std::string> ToolChain::getStdlibIncludePath() const {
@@ -1282,6 +1291,17 @@ std::string ToolChain::GetProgramPath(const char *Name) const {
   return D.GetProgramPath(Name, *this);
 }
 
+// CMake accepts both a linker flavor and the installed executable name.
+static StringRef configuredLinkerFlavor(StringRef Name) {
+  if (Name == "ld.lld" || Name == "ld64.lld")
+    return "lld";
+  if (Name == "ld.bfd")
+    return "bfd";
+  if (Name == "ld.gold")
+    return "gold";
+  return Name;
+}
+
 std::string ToolChain::GetLinkerPath(bool *LinkerIsLLD) const {
   if (LinkerIsLLD)
     *LinkerIsLLD = false;
@@ -1289,14 +1309,27 @@ std::string ToolChain::GetLinkerPath(bool *LinkerIsLLD) const {
   // Get -fuse-ld= first to prevent -Wunused-command-line-argument. -fuse-ld= is
   // considered as the linker flavor, e.g. "bfd", "gold", or "lld".
   const Arg *A = Args.getLastArg(options::OPT_fuse_ld_EQ);
-  StringRef UseLinker = A ? A->getValue() : getDriver().getPreferredLinker();
+  StringRef UseLinker =
+      A ? A->getValue()
+        : configuredLinkerFlavor(getDriver().getPreferredLinker());
 
-  // Recognize the canonical Mach-O LLD executable when a linker path is
-  // selected without an explicit flavor. Do not infer the flavor of arbitrary
-  // wrappers; those still need -fuse-ld=lld.
-  auto IsDarwinLLD = [&](StringRef Path) {
-    return Triple.isOSDarwin() &&
-           llvm::sys::path::filename(Path) == "ld64.lld";
+  // Identify only the target-appropriate canonical LLD name, including
+  // target-prefixed tools. Arbitrary wrappers still need -fuse-ld=lld.
+  auto IsLLD = [&](StringRef Path) {
+    StringRef Name = llvm::sys::path::filename(Path);
+    return Triple.isOSDarwin()
+               ? Name == "ld64.lld" || Name.ends_with("-ld64.lld")
+               : Name == "ld.lld" || Name.ends_with("-ld.lld");
+  };
+
+  auto PlatformLinker = [&]() {
+    const char *Default = getDefaultLinker();
+    std::string Path = llvm::sys::path::is_absolute(Default)
+                           ? std::string(Default)
+                           : GetProgramPath(Default);
+    if (LinkerIsLLD)
+      *LinkerIsLLD = IsLLD(Path);
+    return Path;
   };
 
   // --ld-path= takes precedence over -fuse-ld= and specifies the executable
@@ -1311,33 +1344,39 @@ std::string ToolChain::GetLinkerPath(bool *LinkerIsLLD) const {
         Path = GetProgramPath(PathArg->getValue());
       if (llvm::sys::fs::can_execute(Path)) {
         if (LinkerIsLLD)
-          *LinkerIsLLD = Triple.isOSDarwin() && !A
-                             ? IsDarwinLLD(Path)
-                             : UseLinker == "lld";
+          *LinkerIsLLD = A ? UseLinker == "lld" : IsLLD(Path);
         return Path;
       }
     }
     getDriver().Diag(diag::err_drv_invalid_linker_name)
         << PathArg->getAsString(Args);
-    return GetProgramPath(getDefaultLinker());
+    return PlatformLinker();
   }
   // If we're passed -fuse-ld= with no argument, or with the argument ld,
   // then use whatever the default system linker is.
-  if (UseLinker.empty() || UseLinker == "ld") {
-    const char *DefaultLinker = getDefaultLinker();
-    std::string Path = llvm::sys::path::is_absolute(DefaultLinker)
-                           ? std::string(DefaultLinker)
-                           : GetProgramPath(DefaultLinker);
-    if (LinkerIsLLD)
-      *LinkerIsLLD = IsDarwinLLD(Path);
-    return Path;
+  if (UseLinker.empty() || UseLinker == "ld")
+    return PlatformLinker();
+
+  // A configured relative executable is relative to the installed compiler,
+  // not the caller's working directory. Command-line -fuse-ld= retains its
+  // existing flavor semantics; --ld-path= is the explicit executable option.
+  if (!A && !llvm::sys::path::is_absolute(UseLinker) &&
+      !llvm::sys::path::parent_path(UseLinker).empty()) {
+    SmallString<128> Path(getDriver().Dir);
+    llvm::sys::path::append(Path, UseLinker);
+    if (llvm::sys::fs::can_execute(Path)) {
+      if (LinkerIsLLD)
+        *LinkerIsLLD = IsLLD(Path);
+      return std::string(Path);
+    }
+    return PlatformLinker();
   }
 
   // Extending -fuse-ld= to an absolute or relative path is unexpected. Checking
   // for the linker flavor is brittle. In addition, prepending "ld." or "ld64."
   // to a relative path is surprising. This is more complex due to priorities
   // among -B, COMPILER_PATH and PATH. --ld-path= should be used instead.
-  if (UseLinker.contains('/'))
+  if (A && UseLinker.contains('/'))
     getDriver().Diag(diag::warn_drv_fuse_ld_path);
 
   if (llvm::sys::path::is_absolute(UseLinker)) {
@@ -1345,7 +1384,7 @@ std::string ToolChain::GetLinkerPath(bool *LinkerIsLLD) const {
     // second-guess that.
     if (llvm::sys::fs::can_execute(UseLinker)) {
       if (LinkerIsLLD)
-        *LinkerIsLLD = IsDarwinLLD(UseLinker);
+        *LinkerIsLLD = IsLLD(UseLinker);
       return std::string(UseLinker);
     }
   } else {
@@ -1367,7 +1406,7 @@ std::string ToolChain::GetLinkerPath(bool *LinkerIsLLD) const {
   if (A)
     getDriver().Diag(diag::err_drv_invalid_linker_name) << A->getAsString(Args);
 
-  return GetProgramPath(getDefaultLinker());
+  return PlatformLinker();
 }
 
 std::string ToolChain::GetStaticLibToolPath() const {

@@ -26,6 +26,9 @@
 #include "clang/Driver/Driver.h"
 #include "clang/Frontend/CompilerInstance.h"
 #include "llvm/ADT/ArrayRef.h"
+#include "llvm/ADT/ScopeExit.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/Path.h"
 #include "llvm/ADT/StringExtras.h"
 #include "llvm/Frontend/Debug/Options.h"
 #include "llvm/MC/TargetRegistry.h"
@@ -86,6 +89,69 @@ TEST(ToolChainTest, DarwinConfiguredSDKIncludePaths) {
   Check("/AppleSDK/System/iOSSupport", "/usr/include",
         "/AppleSDK/System/iOSSupport/usr/include");
 }
+
+#ifndef _WIN32
+TEST(ToolChainTest, ConfiguredLinkerPaths) {
+  llvm::SmallString<128> Root;
+  ASSERT_FALSE(llvm::sys::fs::createUniqueDirectory("clang-linker-path", Root));
+  auto Cleanup =
+      llvm::make_scope_exit([&] { (void)llvm::sys::fs::remove_directories(Root); });
+  auto Path = [&](StringRef Dir, StringRef Name) {
+    llvm::SmallString<128> P(Root);
+    llvm::sys::path::append(P, Dir, Name);
+    return std::string(P);
+  };
+  std::string DriverPath = Path("bin", "clang");
+  std::string MachLinker = Path("bin", "ld64.lld");
+  std::string ELFLinker = Path("bin", "ld.lld");
+  std::string Wrapper = Path("bin", "custom-linker");
+  std::string Relative = Path("libexec", "ld64.lld");
+  for (const auto &P : {MachLinker, ELFLinker, Wrapper, Relative}) {
+    ASSERT_FALSE(llvm::sys::fs::create_directories(
+        llvm::sys::path::parent_path(P)));
+    std::error_code EC;
+    { llvm::raw_fd_ostream OS(P, EC); ASSERT_FALSE(EC); OS << "#!/bin/sh\n"; }
+    ASSERT_FALSE(llvm::sys::fs::setPermissions(P, llvm::sys::fs::owner_all));
+  }
+  DiagnosticOptions DiagOpts;
+  IntrusiveRefCntPtr<DiagnosticIDs> DiagID = DiagnosticIDs::create();
+  struct TestConsumer : public DiagnosticConsumer {};
+  DiagnosticsEngine Diags(DiagID, DiagOpts, new TestConsumer);
+  auto VFS = llvm::makeIntrusiveRefCnt<llvm::vfs::InMemoryFileSystem>();
+  VFS->addFile("foo.c", 0, llvm::MemoryBuffer::getMemBuffer("int x;"));
+  Driver D(DriverPath, "arm64-apple-darwin", Diags, "clang", VFS);
+  std::string B = "-B" + std::string(llvm::sys::path::parent_path(DriverPath));
+  D.setPreferredLinker("ld.lld");
+  std::unique_ptr<Compilation> Darwin(D.BuildCompilation(
+      {"-fsyntax-only", "--no-default-config", "--no-xcselect", "-target",
+       "arm64e-apple-macosx13.0", B.c_str(), "foo.c"}));
+  ASSERT_TRUE(Darwin);
+  bool IsLLD = false;
+  EXPECT_EQ(MachLinker, Darwin->getDefaultToolChain().GetLinkerPath(&IsLLD));
+  EXPECT_TRUE(IsLLD);
+  D.setPreferredLinker("../libexec/ld64.lld");
+  bool Equivalent = false;
+  EXPECT_FALSE(llvm::sys::fs::equivalent(
+      Relative, Darwin->getDefaultToolChain().GetLinkerPath(&IsLLD), Equivalent));
+  EXPECT_TRUE(Equivalent);
+  EXPECT_TRUE(IsLLD);
+
+  D.setPreferredLinker("ld64.lld");
+  std::unique_ptr<Compilation> ELF(D.BuildCompilation(
+      {"-fsyntax-only", "--no-default-config", "-target", "aarch64-none-elf",
+       B.c_str(), "foo.c"}));
+  ASSERT_TRUE(ELF);
+  EXPECT_EQ(ELFLinker, ELF->getDefaultToolChain().GetLinkerPath(&IsLLD));
+  EXPECT_TRUE(IsLLD);
+  std::string Explicit = "--ld-path=" + Wrapper;
+  std::unique_ptr<Compilation> Override(D.BuildCompilation(
+      {"-fsyntax-only", "--no-default-config", "-target", "aarch64-none-elf",
+       Explicit.c_str(), "foo.c"}));
+  ASSERT_TRUE(Override);
+  EXPECT_EQ(Wrapper, Override->getDefaultToolChain().GetLinkerPath(&IsLLD));
+  EXPECT_FALSE(IsLLD);
+}
+#endif
 
 TEST(ToolChainTest, VFSGCCInstallation) {
   DiagnosticOptions DiagOpts;
