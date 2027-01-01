@@ -269,6 +269,10 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     OUTPUT_VARIABLE output
     OUTPUT_STRIP_TRAILING_WHITESPACE)
   if(result EQUAL 0)
+    if(LLVM_DEFAULT_TARGET_TRIPLE MATCHES "^arm64e-" AND
+       NOT output MATCHES "^arm64e-")
+      message(FATAL_ERROR "Runtime target normalization lost the arm64e ABI: ${LLVM_DEFAULT_TARGET_TRIPLE} -> ${output}")
+    endif()
     if(LLVM_MACOS_EXPLICIT_DEFAULT_TRIPLE)
       llvm_check_native_macos_architecture("${output}")
     endif()

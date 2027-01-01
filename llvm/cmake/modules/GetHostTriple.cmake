@@ -157,6 +157,38 @@ function( get_host_triple var )
     else()
       set( value "powerpc-ibm-aix" )
     endif()
+  elseif(CMAKE_HOST_APPLE AND CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND
+      NOT CMAKE_CROSSCOMPILING AND
+      (CMAKE_C_COMPILER_TARGET OR CMAKE_CXX_COMPILER_TARGET))
+    # An explicitly targeted native compiler is not described by uname.
+    # Keep its macOS version and ABI, rather than inferring a kernel triple.
+    set(value "")
+    set(target_arch "")
+    foreach(lang C CXX)
+      if(CMAKE_${lang}_COMPILER_TARGET)
+        set(candidate "${CMAKE_${lang}_COMPILER_TARGET}")
+        if(NOT candidate MATCHES
+            "^(aarch64|arm64e?|x86_64)-(apple|unknown)-(darwin|macos|macosx)[0-9.]*$")
+          message(FATAL_ERROR "Invalid native macOS ${lang} compiler target: ${candidate}")
+        endif()
+        set(arch "${CMAKE_MATCH_1}")
+        if(CMAKE_OSX_ARCHITECTURES MATCHES "^(arm64|arm64e|x86_64)$")
+          # CMake passes -arch to the compiler, which selects the actual
+          # Mach-O slice even if the driver's initial triple differs.
+          set(arch "${CMAKE_OSX_ARCHITECTURES}")
+        endif()
+        if(arch STREQUAL "arm64")
+          set(arch "aarch64")
+        endif()
+        if(target_arch AND NOT target_arch STREQUAL arch)
+          message(FATAL_ERROR "Native C and C++ compiler targets select different Mach-O ABIs")
+        endif()
+        set(target_arch "${arch}")
+        if(NOT value)
+          string(REGEX REPLACE "^[^-]+" "${arch}" value "${candidate}")
+        endif()
+      endif()
+    endforeach()
   elseif(CMAKE_CROSSCOMPILING AND
       (CMAKE_C_COMPILER_TARGET OR CMAKE_CXX_COMPILER_TARGET))
     # config.guess describes the build computer, which cannot identify an

@@ -70,12 +70,24 @@ endif()
 
 if (CMAKE_GENERATOR STREQUAL "Xcode" AND NOT CMAKE_OSX_ARCHITECTURES)
   # Xcode needs an explicit architecture for some targets, including object
-  # libraries. Default to the native architecture instead of forcing x86_64
-  # on Apple Silicon. ARM64e must remain an explicit opt-in ABI choice.
-  if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(arm64|arm64e|aarch64)$")
-    set(CMAKE_OSX_ARCHITECTURES "arm64")
-  else()
-    set(CMAKE_OSX_ARCHITECTURES "x86_64")
+  # libraries. Honor a selected compiler/host ABI before falling back to
+  # the native processor. ARM64e remains an explicit ABI choice.
+  foreach(candidate "${CMAKE_C_COMPILER_TARGET}"
+                    "${CMAKE_CXX_COMPILER_TARGET}" "${LLVM_HOST_TRIPLE}")
+    if(candidate MATCHES "^(aarch64|arm64e?|x86_64)-")
+      set(CMAKE_OSX_ARCHITECTURES "${CMAKE_MATCH_1}")
+      if(CMAKE_OSX_ARCHITECTURES STREQUAL "aarch64")
+        set(CMAKE_OSX_ARCHITECTURES "arm64")
+      endif()
+      break()
+    endif()
+  endforeach()
+  if(NOT CMAKE_OSX_ARCHITECTURES)
+    if(CMAKE_HOST_SYSTEM_PROCESSOR MATCHES "^(arm64|arm64e|aarch64)$")
+      set(CMAKE_OSX_ARCHITECTURES "arm64")
+    else()
+      set(CMAKE_OSX_ARCHITECTURES "x86_64")
+    endif()
   endif()
 endif()
 

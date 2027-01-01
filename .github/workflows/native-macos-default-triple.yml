@@ -13,6 +13,8 @@ on:
       - 'llvm/cmake/tests/check-public-shell-shebangs.py'
       - 'llvm/cmake/config.guess'
       - 'runtimes/CMakeLists.txt'
+      - 'compiler-rt/cmake/Modules/CompilerRTUtils.cmake'
+      - 'llvm/cmake/tests/check-arm64e-build-triples.py'
       - 'llvm/cmake/tests/check-native-macos-host-inference.py'
       - 'llvm/cmake/tests/check-cross-host-triple.py'
       - 'llvm/cmake/modules/CheckNativeMacOSTriple.cmake'
@@ -34,6 +36,8 @@ jobs:
       - name: Install Zsh for shell routing checks
         if: runner.os == 'Linux'
         run: sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends zsh
+      - name: Verify native ARM64e build triples and runtime normalization
+        run: python3 llvm/cmake/tests/check-arm64e-build-triples.py
       - name: Verify versioned macOS triplets and reject iOS variants
         run: cmake -P llvm/cmake/tests/check-native-macos-default-triple.cmake
       - name: Preserve the selected Mach-O host ABI in runtime projects

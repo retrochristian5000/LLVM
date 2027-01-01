@@ -1296,14 +1296,15 @@ EOF
 		      UNAME_PROCESSOR="x86_64"
 		  fi
 		fi ;;
-		arm)
+		arm|arm64|aarch64|arm64e)
 		eval $set_cc_for_build
 		if [ "$CC_FOR_BUILD" != 'no_compiler_found' ]; then
 			if (echo '#ifdef __LP64__'; echo IS_64BIT_ARCH; echo '#endif') | \
 				(CCOPTS= $CC_FOR_BUILD -E - 2>/dev/null) | \
 				grep IS_64BIT_ARCH >/dev/null
 			then
-				if (echo '#ifdef __PTRAUTH_INTRINSICS__'; echo HAS_AUTH; echo '#endif') | \
+				# Pointer authentication intrinsics are not an ABI discriminator.
+				if (echo '#ifdef __arm64e__'; echo HAS_AUTH; echo '#endif') | \
 					(CCOPTS= $CC_FOR_BUILD -E - 2>/dev/null) | \
 					grep HAS_AUTH >/dev/null
 				then

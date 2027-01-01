@@ -419,6 +419,10 @@ macro(construct_compiler_rt_default_triple)
       OUTPUT_VARIABLE output
       OUTPUT_STRIP_TRAILING_WHITESPACE)
     if(result EQUAL 0)
+      if(COMPILER_RT_DEFAULT_TARGET_TRIPLE MATCHES "^arm64e-" AND
+         NOT output MATCHES "^arm64e-")
+        message(FATAL_ERROR "compiler-rt target normalization lost the arm64e ABI: ${COMPILER_RT_DEFAULT_TARGET_TRIPLE} -> ${output}")
+      endif()
       set(COMPILER_RT_DEFAULT_TARGET_TRIPLE ${output})
     else()
       string(REPLACE ";" " " print_target_triple "${print_target_triple}")
