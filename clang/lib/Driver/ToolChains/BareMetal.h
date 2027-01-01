@@ -33,6 +33,7 @@ public:
 
 protected:
   Tool *buildLinker() const override;
+  const char *getDefaultLinker() const override;
   Tool *buildStaticLibTool() const override;
 
 public:

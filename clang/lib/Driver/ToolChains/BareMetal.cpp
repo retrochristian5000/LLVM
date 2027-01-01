@@ -23,6 +23,7 @@
 #include "llvm/Option/ArgList.h"
 #include "llvm/Support/Path.h"
 #include "llvm/Support/VirtualFileSystem.h"
+#include "llvm/TargetParser/Host.h"
 
 using namespace llvm::opt;
 using namespace clang;
@@ -57,12 +58,15 @@ static bool isPPCBareMetal(const llvm::Triple &Triple) {
 
 /// Is the triple {ix86,x86_64}-*-none-elf, including -m16?
 static bool isX86BareMetal(const llvm::Triple &Triple) {
-  if (!Triple.isX86() || Triple.getOS() != llvm::Triple::UnknownOS)
+  if (!Triple.isX86() || Triple.getOS() != llvm::Triple::UnknownOS ||
+      !Triple.isOSBinFormatELF())
     return false;
 
-  // The driver changes the ELF environment to CODE16 for -m16. Preserve
-  // the bare-metal toolchain, not just the ELF object format, in that mode.
-  return Triple.getEnvironmentName() == "elf" ||
+  // The environment can be omitted, explicitly unspecified, or rewritten
+  // to CODE16 by -m16. Keep the explicitly requested ELF format on the
+  // bare-metal toolchain rather than falling through to the host GCC driver.
+  StringRef Env = Triple.getEnvironmentName();
+  return Env == "elf" || Env == "unknown-elf" || Env == "none-elf" ||
          Triple.getEnvironment() == llvm::Triple::CODE16;
 }
 
@@ -297,6 +301,17 @@ bool BareMetal::handlesTarget(const llvm::Triple &Triple) {
 
 Tool *BareMetal::buildLinker() const {
   return new tools::baremetal::Linker(*this);
+}
+
+const char *BareMetal::getDefaultLinker() const {
+  // Apple ld, including when running in an arm64e host process, produces
+  // Mach-O rather than ELF. An explicit GCC installation or linker override
+  // remains authoritative; otherwise select the ELF LLD executable directly.
+  if (getTriple().isX86() && !IsGCCInstallationValid &&
+      !detectGCCToolchainAdjacent(getDriver()) &&
+      llvm::Triple(llvm::sys::getProcessTriple()).isOSDarwin())
+    return "ld.lld";
+  return Generic_ELF::getDefaultLinker();
 }
 
 Tool *BareMetal::buildStaticLibTool() const {
