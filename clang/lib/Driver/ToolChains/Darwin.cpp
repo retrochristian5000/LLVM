@@ -17,16 +17,24 @@
 #include "clang/Driver/Driver.h"
 #include "clang/Driver/SanitizerArgs.h"
 #include "clang/Options/Options.h"
+#include "llvm/ADT/ScopeExit.h"
 #include "llvm/ADT/StringSwitch.h"
 #include "llvm/Option/ArgList.h"
 #include "llvm/ProfileData/InstrProf.h"
 #include "llvm/ProfileData/MemProf.h"
+#include "llvm/Support/FileSystem.h"
+#include "llvm/Support/MemoryBuffer.h"
 #include "llvm/Support/Path.h"
+#include "llvm/Support/Program.h"
 #include "llvm/Support/Threading.h"
 #include "llvm/Support/VirtualFileSystem.h"
 #include "llvm/TargetParser/TargetParser.h"
 #include "llvm/TargetParser/Triple.h"
 #include <cstdlib> // ::getenv
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 #if CLANG_HAVE_DARWIN_FOUNDATION
 #include "DarwinHostVersion.h"
@@ -2645,37 +2653,68 @@ std::optional<DarwinSDKInfo> parseSDKSettings(llvm::vfs::FileSystem &VFS,
 
 } // namespace
 
+#if defined(__APPLE__) && TARGET_OS_OSX
+// A source-built Clang need not link the private libxcselect interface.
+// xcrun is the public native SDK selector. Use it only for an otherwise
+// unconfigured macOS invocation, never for iOS or an explicit sysroot.
+static std::optional<std::string>
+findMacOSHostSDK(llvm::vfs::FileSystem &VFS) {
+  auto Xcrun = llvm::sys::findProgramByName("xcrun");
+  StringRef Program = Xcrun ? StringRef(*Xcrun) : StringRef("/usr/bin/xcrun");
+  llvm::SmallString<128> Output;
+  if (llvm::sys::fs::createTemporaryFile("clang-macos-sdk", "txt", Output))
+    return std::nullopt;
+  auto Cleanup = llvm::make_scope_exit(
+      [&] { (void)llvm::sys::fs::remove(Output); });
+  StringRef Command[] = {Program, "--sdk", "macosx", "--show-sdk-path"};
+  std::optional<StringRef> Redirects[] = {StringRef(), StringRef(Output),
+                                          StringRef()};
+  if (llvm::sys::ExecuteAndWait(Program, Command, std::nullopt, Redirects,
+                               /*SecondsToWait=*/10) != 0)
+    return std::nullopt;
+  auto Buffer = llvm::MemoryBuffer::getFile(Output);
+  if (!Buffer)
+    return std::nullopt;
+  StringRef Path = (*Buffer)->getBuffer().trim();
+  if (!llvm::sys::path::is_absolute(Path) || Path == "/" ||
+      Path.contains('\n') || Path.contains('\r'))
+    return std::nullopt;
+  StringRef Name = llvm::sys::path::filename(Path);
+  if (!Name.starts_with("MacOSX") || !Name.ends_with(".sdk"))
+    return std::nullopt;
+  llvm::SmallString<128> LibSystem(Path);
+  llvm::sys::path::append(LibSystem, "usr", "lib", "libSystem.tbd");
+  if (!VFS.exists(LibSystem))
+    return std::nullopt;
+  return Path.str();
+}
+#endif
+
 void Darwin::AddDeploymentTarget(DerivedArgList &Args) const {
   const OptTable &Opts = getDriver().getOpts();
-  // TryXcselect keeps track of whether we use xcselect to find the SDK
-  // when CLANG_USE_XCSELECT is enabled. Currently, we do this when we
-  // do not have a sysroot from -isysroot, --sysroot, or SDKROOT, and
-  // we do not have --no-xcselect.
-  bool TryXcselect = false;
-  (void)TryXcselect;
-
-  // SDKROOT from xcrun is a fallback. A non-empty --sysroot selects the SDK
-  // for compilation too, unless -isysroot explicitly selects another root.
+  // Explicit options, including an explicit empty --sysroot, take
+  // precedence over the environment and automatic native SDK discovery.
   if (const Arg *A = Args.getLastArg(options::OPT_isysroot)) {
-    // Warn if the path does not exist.
     if (!getVFS().exists(A->getValue()))
       getDriver().Diag(clang::diag::warn_missing_sysroot) << A->getValue();
-  } else if (const Arg *A = Args.getLastArg(options::OPT__sysroot_EQ);
-             A && !StringRef(A->getValue()).empty()) {
-    Args.AddSeparateArg(A, Opts.getOption(options::OPT_isysroot),
-                        A->getValue());
-  } else if (const char *env = ::getenv("SDKROOT")) {
-    // We only use this value as the default if it is an absolute path,
-    // exists, and it is not the root path.
-    if (llvm::sys::path::is_absolute(env) && getVFS().exists(env) &&
-        StringRef(env) != "/") {
+  } else if (const Arg *A = Args.getLastArg(options::OPT__sysroot_EQ)) {
+    if (!StringRef(A->getValue()).empty())
+      Args.AddSeparateArg(A, Opts.getOption(options::OPT_isysroot),
+                          A->getValue());
+  } else if (const char *Env = ::getenv("SDKROOT")) {
+    if (llvm::sys::path::is_absolute(Env) && getVFS().exists(Env) &&
+        StringRef(Env) != "/")
       Args.append(Args.MakeSeparateArg(
-          nullptr, Opts.getOption(options::OPT_isysroot), env));
-    }
-  } else {
-    TryXcselect = !Args.hasArg(options::OPT__sysroot_EQ) &&
-                  !Args.hasArg(options::OPT_no_xcselect);
+          nullptr, Opts.getOption(options::OPT_isysroot), Env));
   }
+
+  // A stale, empty or symbolic SDKROOT must not suppress the native
+  // fallback. Keep the configured DEFAULT_SYSROOT and explicit opt-out.
+  bool TryHostSDK = !Args.hasArg(options::OPT_isysroot,
+                                options::OPT__sysroot_EQ,
+                                options::OPT_no_xcselect) &&
+                    getDriver().SysRoot.empty();
+  (void)TryHostSDK;
 
   // Read the SDKSettings.json file for more information, like the SDK version
   // that we can pass down to the compiler.
@@ -2814,15 +2853,25 @@ void Darwin::AddDeploymentTarget(DerivedArgList &Args) const {
   const std::string OSVersionStr = OSVersion.getAsString();
   // Set the tool chain target information.
   if (Platform == MacOS) {
+#if defined(CLANG_USE_XCSELECT) || (defined(__APPLE__) && TARGET_OS_OSX)
+    if (TryHostSDK) {
+      std::optional<std::string> HostSDK;
 #ifdef CLANG_USE_XCSELECT
-    if (TryXcselect) {
-      char *p;
-      if (!::xcselect_host_sdk_path(CLANG_XCSELECT_HOST_SDK_POLICY, &p)) {
+      char *P = nullptr;
+      if (!::xcselect_host_sdk_path(CLANG_XCSELECT_HOST_SDK_POLICY, &P) && P &&
+          getVFS().exists(P))
+        HostSDK = P;
+      ::free(P);
+#endif
+#if defined(__APPLE__) && TARGET_OS_OSX
+      if (!HostSDK)
+        HostSDK = findMacOSHostSDK(getVFS());
+#endif
+      if (HostSDK) {
         Args.append(Args.MakeSeparateArg(
-            nullptr, Opts.getOption(options::OPT_isysroot), p));
-        ::free(p);
-        if (!SDKInfo)
-          SDKInfo = parseSDKSettings(getVFS(), Args, getDriver());
+            nullptr, Opts.getOption(options::OPT_isysroot),
+            Args.MakeArgString(*HostSDK)));
+        SDKInfo = parseSDKSettings(getVFS(), Args, getDriver());
       }
     }
 #endif
